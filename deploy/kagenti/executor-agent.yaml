@@ -1,34 +1,37 @@
-apiVersion: agent.kagenti.dev/v1alpha1
-kind: Agent
+# Kagenti enrollment for the executor agent (see research-agent.yaml for
+# the pattern notes: Deployment + Service + AgentRuntime, protocol label
+# for A2A discovery, operator-applied kagenti.io/type label).
+apiVersion: apps/v1
+kind: Deployment
 metadata:
   name: executor-agent
   namespace: multi-agent-quickstart
   labels:
     app.kubernetes.io/name: executor-agent
-    kagenti.io/type: agent
-    kagenti.io/agent-protocol: a2a
+    protocol.kagenti.io/a2a: ""
   annotations:
     description: Executor agent that takes action on recommendations and reports results
 spec:
-  description: Execute recommended actions, create tasks, and generate status reports
-  imageSource:
-    image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
   replicas: 1
-  servicePorts:
-    - name: http
-      port: 8003
-      protocol: TCP
-      targetPort: 8003
-  podTemplateSpec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: executor-agent
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: executor-agent
     spec:
       serviceAccountName: executor-agent
+      securityContext:
+        runAsNonRoot: true
       volumes:
         - name: tmp
           emptyDir: {}
       containers:
         - name: agent
-          image: <will be replaced with imageSource.image above>
+          image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
           imagePullPolicy: Always
+          command: ["uvicorn", "agent:app", "--host", "0.0.0.0", "--port", "8003"]
           ports:
             - name: http
               containerPort: 8003
@@ -61,3 +64,40 @@ spec:
             requests:
               cpu: "250m"
               memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 5
+            periodSeconds: 30
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8003
+            initialDelaySeconds: 3
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: executor-agent
+  namespace: multi-agent-quickstart
+spec:
+  selector:
+    app.kubernetes.io/name: executor-agent
+  ports:
+    - name: http
+      port: 8003
+      targetPort: 8003
+---
+apiVersion: agent.kagenti.dev/v1alpha1
+kind: AgentRuntime
+metadata:
+  name: executor-agent
+  namespace: multi-agent-quickstart
+spec:
+  type: agent
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: executor-agent

@@ -204,7 +204,7 @@ Start with **Track 1** to learn the patterns. Move to **Track 2** to deploy on O
 ### Step 1: Start the stack
 
 ```bash
-git clone https://github.com/rh-ai-quickstart/multi-agent-quickstart.git
+git clone https://github.com/jkershawrh/multi-agent-quickstart.git
 cd multi-agent-quickstart
 ./demo.sh
 ```
@@ -309,6 +309,8 @@ curl -s -X POST http://localhost:8000/api/v1/workflow \
 
 **What to look for:** The `"classification"` field in the response shows the classifier ID (`llm-fallback` locally, `complexity` with llm-d-sc), the top complexity signal, the selected workflow, and the selected model tier (simple or complex).
 
+> **Classifier model:** The LLM fallback classifies with the complex-tier model by default (`MODEL_CLASSIFY` / `MODEL_ENDPOINT_CLASSIFY`, overridable). Do not point it at sub-1B models such as `qwen2.5:0.5b` -- they cannot follow the classify instruction and label nearly every query COMPLEX, which silently disables routing. If every "auto" query returns the comprehensive workflow, check which model answered the classification call. llm-d-sc (Tracks 2 and 3) is the production answer for low-cost classification.
+
 ### Step 6: See MCP tools in action
 
 When queries mention records, knowledge searches, or task creation, agents call MCP tools automatically:
@@ -396,7 +398,7 @@ Stop the stack with `Ctrl+C`.
 ### Step 2: Deploy with Helm
 
 ```bash
-git clone https://github.com/rh-ai-quickstart/multi-agent-quickstart.git
+git clone https://github.com/jkershawrh/multi-agent-quickstart.git
 cd multi-agent-quickstart
 oc new-project multi-agent-quickstart
 
@@ -515,10 +517,10 @@ oc delete project multi-agent-quickstart
 
 ### Step 1: Deploy with Kagenti
 
-This quickstart ships Kagenti (rossoctl) Agent CRD manifests under `deploy/kagenti/`. On a cluster with the Kagenti operator installed, agents can be deployed as first-class Kubernetes resources. The included service accounts are identity anchors; SPIFFE/SPIRE issuance still requires cluster-side identity configuration:
+This quickstart ships Kagenti manifests under `deploy/kagenti/`, targeting the `agent.kagenti.dev` CRDs (`AgentRuntime`, `AgentCard`) served by the Kagenti operator -- the lineage Red Hat ships as [agents-operator](https://github.com/red-hat-data-services/agents-operator). Note that the upstream Kagenti project was renamed [rossoctl](https://github.com/rossoctl/rossoctl) in 2026; rossoctl uses a different API group (`agent.rossoctl.dev`), which these manifests do not target. Each agent is a plain `Deployment` + `Service` carrying the `protocol.kagenti.io/a2a` discovery label, plus an `AgentRuntime` custom resource that enrolls the workload with the operator. This is the supported pattern: the legacy `Agent` CRD is deprecated and has been removed from current operators, and a `ValidatingAdmissionPolicy` prevents setting the `kagenti.io/type` label by hand -- only the operator applies it, via the `AgentRuntime`. The included service accounts are identity anchors; SPIFFE/SPIRE issuance still requires cluster-side identity configuration:
 
 ```bash
-# Apply the Agent CRDs (requires Kagenti operator)
+# Deploy workloads and enroll them via AgentRuntime (requires Kagenti operator)
 oc apply -f deploy/kagenti/serviceaccounts.yaml
 oc apply -f deploy/kagenti/mcp-server.yaml
 oc apply -f deploy/kagenti/research-agent.yaml
@@ -526,7 +528,7 @@ oc apply -f deploy/kagenti/analyst-agent.yaml
 oc apply -f deploy/kagenti/executor-agent.yaml
 ```
 
-**What this track demonstrates:** Kagenti Agent CRDs, service-account-scoped workloads, and agent lifecycle management. SPIFFE-based workload identity and automatic credential rotation are an advanced cluster integration, not enabled by these manifests alone.
+**What this track demonstrates:** Kagenti `AgentRuntime` enrollment, A2A protocol discovery labels, service-account-scoped workloads, and agent lifecycle management. SPIFFE-based workload identity and automatic credential rotation are an advanced cluster integration, not enabled by these manifests alone.
 
 ### Step 2: Enable OpenTelemetry tracing
 
@@ -618,7 +620,7 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 To move from this quickstart to production on the blueprint:
 
 1. **Replace Ollama with vLLM** behind the Red Hat AI Inference Server; add llm-d/EPP separately when replica-aware scheduling is required.
-2. **Deploy Kagenti** for Agent CRD lifecycle, then configure SPIFFE/SPIRE identity issuance and AgentCard-based discovery for your cluster.
+2. **Deploy the Kagenti operator** for agent lifecycle management, then configure SPIFFE/SPIRE identity issuance and AgentCard-based discovery for your cluster.
 3. **Add an MCP Gateway** (Envoy + Kuadrant/Authorino) in front of the MCP tool server for claims-based tool authorization.
 4. **Enable TrustyAI Guardrails** for ML-based input/output screening at the inference boundary.
 5. **Add OpenShell** for process-level sandboxing (seccomp, Landlock) inside each agent pod.
@@ -682,7 +684,7 @@ AGENT_CONFIGS = {
 │   └── workflows/
 │       └── ci.yaml           # GitHub Actions CI pipeline (6 stages)
 ├── deploy/
-│   └── kagenti/              # Kagenti Agent CRD manifests
+│   └── kagenti/              # Kagenti AgentRuntime enrollment manifests
 │       ├── research-agent.yaml
 │       ├── analyst-agent.yaml
 │       ├── executor-agent.yaml
@@ -715,7 +717,7 @@ AGENT_CONFIGS = {
 │   ├── classify_pb2_grpc.py  # Generated gRPC client (llm-d-sc)
 │   ├── Containerfile         # Container image definition
 │   └── requirements.txt      # Python dependencies
-├── tests/                    # CDD -> TDD -> EDD validation (86 tests)
+├── tests/                    # CDD -> TDD -> EDD validation (88 tests)
 ├── docker-compose.yml        # Local dev stack
 ├── demo.sh                   # One-command launcher
 ├── Makefile                  # Test targets: make test-all
@@ -729,7 +731,7 @@ AGENT_CONFIGS = {
 - [A2A Protocol Specification](https://google.github.io/A2A/) -- Open protocol for agent-to-agent discovery, delegation, and task management.
 - [llm-d-sc Semantic Classifier](https://github.com/llm-d-incubation/llm-d-semantic-classifier) -- Low-latency Rust service for semantic classification of inference requests.
 - [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) -- Open protocol for connecting AI models to external tools and data sources.
-- [Kagenti](https://github.com/kagenti/kagenti) -- Cloud-native middleware for deploying and orchestrating AI agents with SPIFFE identity and A2A discovery.
+- [Kagenti operator / agents-operator](https://github.com/red-hat-data-services/agents-operator) -- Kubernetes operator for deploying and lifecycle management of AI agents and tools (SPIFFE identity, A2A discovery). The upstream Kagenti project was renamed [rossoctl](https://github.com/rossoctl/rossoctl) in 2026.
 - [OpenShell](https://github.com/NVIDIA/OpenShell) -- Sandbox runtime for AI agents providing process-level isolation.
 - [TrustyAI](https://github.com/trustyai-explainability) -- AI fairness, explainability, and guardrails for Red Hat OpenShift AI.
 - [Intel Xeon for Multi-Service Workloads](https://www.intel.com/content/www/us/en/products/details/processors/xeon.html) -- Core-per-agent isolation and predictable performance.

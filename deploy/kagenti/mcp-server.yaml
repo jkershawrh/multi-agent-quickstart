@@ -76,3 +76,17 @@ spec:
     - name: http
       port: 8004
       targetPort: 8004
+---
+# Enroll the MCP tool server with the Kagenti operator as a tool-type
+# workload (agent.kagenti.dev/v1alpha1 AgentRuntime, spec.type: tool).
+apiVersion: agent.kagenti.dev/v1alpha1
+kind: AgentRuntime
+metadata:
+  name: mcp-server
+  namespace: multi-agent-quickstart
+spec:
+  type: tool
+  targetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: mcp-server

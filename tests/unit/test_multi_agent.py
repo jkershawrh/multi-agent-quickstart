@@ -634,6 +634,20 @@ class TestSemanticRouting:
         finally:
             orchestrator.MODEL_ENDPOINT = original
 
+    def test_llm_fallback_classifier_not_simple_tier(self):
+        """Fallback classifier must not default to the simple tier.
+
+        Sub-1B simple-tier models (qwen2.5:0.5b) cannot follow the
+        classification instruction and label almost everything COMPLEX,
+        which silently disables semantic routing. The default must be a
+        model that can classify.
+        """
+        assert orchestrator.MODEL_CLASSIFY == orchestrator.MODEL_COMPLEX, (
+            "MODEL_CLASSIFY must default to MODEL_COMPLEX (or an explicit "
+            "MODEL_CLASSIFY override); the simple tier cannot classify"
+        )
+        assert orchestrator.MODEL_ENDPOINT_CLASSIFY == orchestrator.MODEL_ENDPOINT_COMPLEX
+
 
 # ---------------------------------------------------------------------------
 # Test: MCP tool server

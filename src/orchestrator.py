@@ -84,6 +84,14 @@ MODEL_ENDPOINT_COMPLEX = os.environ.get("MODEL_ENDPOINT_COMPLEX", MODEL_ENDPOINT
 MODEL_NAME = os.environ.get("MODEL_NAME", "qwen2.5:1.5b")
 MODEL_SIMPLE = os.environ.get("MODEL_SIMPLE", "qwen2.5:0.5b")
 MODEL_COMPLEX = os.environ.get("MODEL_COMPLEX", "qwen2.5:1.5b")
+# Model used by the LLM-fallback classifier. Defaults to the complex tier:
+# sub-1B simple-tier models (qwen2.5:0.5b) cannot follow the classification
+# instruction and label almost every query COMPLEX, which silently disables
+# routing. Override MODEL_CLASSIFY / MODEL_ENDPOINT_CLASSIFY to point at a
+# dedicated classifier; llm-d-sc is the production answer for low-cost
+# classification.
+MODEL_CLASSIFY = os.environ.get("MODEL_CLASSIFY", "") or MODEL_COMPLEX
+MODEL_ENDPOINT_CLASSIFY = os.environ.get("MODEL_ENDPOINT_CLASSIFY", "") or MODEL_ENDPOINT_COMPLEX
 
 # Per-agent request timeout. Must exceed the agent's own LLM timeout
 # (AGENT_LLM_TIMEOUT, default 60s) so slow CPU generations are not cut
@@ -292,11 +300,13 @@ class SemanticRouter:
     async def _classify_llm(self, text: str) -> Optional[models.ClassificationResult]:
         if not MODEL_ENDPOINT:
             return None
-        # Classify with the cheap/simple tier -- classification runs on every
-        # "auto" query, so using the complex model here would defeat the
-        # cost-optimization the router exists to provide.
-        classify_endpoint = MODEL_ENDPOINT_SIMPLE or MODEL_ENDPOINT
-        classify_model = MODEL_SIMPLE or MODEL_NAME
+        # Classify with MODEL_CLASSIFY (complex tier by default). The
+        # classifier must actually be able to follow the label instruction:
+        # pointing it at a sub-1B model makes every query COMPLEX and
+        # defeats the routing this component exists to provide. See the
+        # MODEL_CLASSIFY note at the top of this file.
+        classify_endpoint = MODEL_ENDPOINT_CLASSIFY or MODEL_ENDPOINT
+        classify_model = MODEL_CLASSIFY or MODEL_NAME
         start = time.monotonic()
         try:
             async with httpx.AsyncClient(timeout=15.0) as client:
