@@ -10,6 +10,8 @@ COPY agent.py .
 COPY orchestrator.py .
 COPY ui.py .
 COPY auth.py .
+COPY workflow_policy.py .
+COPY approval_store.py .
 COPY mcp_server.py .
 COPY guardrails.py .
 COPY classify_pb2.py .

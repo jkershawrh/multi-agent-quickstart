@@ -4,9 +4,25 @@
 
 Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-agent auth on Red Hat OpenShift AI.
 
+## Governed incident-response pilot
+
+The Launchpad workshop keeps the certified three-agent baseline and adds an
+optional, versioned workflow policy. When
+`WORKFLOW_POLICY_PATH` points to
+`examples/incident-response/workflow-policy.yaml`, research and analyst retain
+read-only MCP access while the executor is limited to `create_task`. A matching
+incident request pauses before remediation, the participant approves or denies
+it in the Governance UI, and the orchestrator exports a sanitized proof ZIP.
+
+Removing the policy file restores the backward-compatible baseline. The pilot
+uses an in-process reviewer policy, not a fourth A2A agent, so it adds no model,
+container, or pod per seat. Approval state is intentionally ephemeral: a pod
+restart cancels pending work instead of inferring consent.
+
 ## Table of Contents
 
 - [Detailed description](#detailed-description)
+  - [Governed incident-response pilot](#governed-incident-response-pilot)
   - [Who is this for?](#who-is-this-for)
   - [What this quickstart provides](#what-this-quickstart-provides)
   - [What you'll build](#what-youll-build)
@@ -176,7 +192,7 @@ Two CPU-deployment pitfalls are handled by the chart's `model.vllm` values and a
 ### Minimum hardware requirements
 
 - **Track 1 (local):** 4 CPU cores (Intel Xeon recommended), 8 GiB memory, 3 GiB storage
-- **Track 2 (OpenShift):** With external MaaS, 6 CPU cores and 12 GiB memory for the application stack. For the validated in-cluster Granite 2B CPU profile, reserve 32 CPU cores and 48 GiB memory for inference in addition to the application stack. For the Intel Gaudi 3 variant, one Gaudi 3 device with 16 CPU cores and 64 GiB memory serves the same profile.
+- **Track 2 (OpenShift):** With external MaaS, 6 CPU cores and 12 GiB memory for the application stack. The optional policy-backed reviewer adds no container, pod, or model call. For the validated in-cluster Granite 2B CPU profile, reserve 32 CPU cores and 48 GiB memory for inference in addition to the application stack. For the Intel Gaudi 3 variant, one Gaudi 3 device with 16 CPU cores and 64 GiB memory serves the same profile.
 
 ### Minimum software requirements
 
@@ -686,7 +702,7 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 | **Semantic routing (Tier 2)** | llm-d-sc + LLM fallback | vLLM Semantic Router / llm-d-sc | Implemented |
 | **Inference routing (Tier 3)** | Single model endpoint | llm-d Router / EPP | Not implemented |
 | **MCP tool calling** | MCP JSON-RPC tools | MCP (Agentic AI Foundation) | Implemented |
-| **Tool governance** | Direct MCP calls; bearer token protects A2A only | MCP Gateway (Envoy + Kuadrant/Authorino) | Not implemented |
+| **Tool governance** | Optional role allow-lists and policy-backed human approval; direct participant MCP remains available for learning | MCP Gateway (Envoy + Kuadrant/Authorino) | Pilot implemented; claims-based gateway deferred |
 | **Workload identity** | Shared bearer token + dedicated service accounts | SPIFFE/SPIRE JWT-SVID with short-lived token exchange | Not implemented |
 | **Inference guardrails** | PII + content + injection screening | TrustyAI Guardrails Orchestrator | Stub |
 | **Tracing** | OTel spans (TempoStack-validated) + MLflow audit-trail runs (MLflow 2.21.3-validated) | MLflow 3.x tracing UI + MLflow audit trail | OTel + MLflow audit trail implemented and validated; MLflow 3.x tracing UI is the upgrade path |
@@ -794,6 +810,8 @@ AGENT_CONFIGS = {
 │   ├── agent.py              # A2A agent with MCP + guardrails (customize this)
 │   ├── models.py             # Pydantic models for A2A protocol
 │   ├── auth.py               # Bearer token auth middleware
+│   ├── workflow_policy.py    # Versioned policy loader and safe baseline
+│   ├── approval_store.py     # Idempotent in-process approval state
 │   ├── guardrails.py         # Input/output screening (TrustyAI stub)
 │   ├── mcp_server.py         # MCP tool server (customize this)
 │   ├── ui.py                 # Gradio UI

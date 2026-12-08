@@ -9,23 +9,34 @@ via environment variables. Ships with 3 example agents
 (research, analyst, executor) that work in demo mode.
 """
 
+from __future__ import annotations
+
 import asyncio
+import hashlib
+import io
+import json
 import logging
 import os
+import re
 import time
 import uuid
+import zipfile
 from contextlib import asynccontextmanager
-from typing import Dict, List, Optional
 
 import httpx
 import uvicorn
-from fastapi import FastAPI, Response
+import yaml
+from fastapi import FastAPI, HTTPException, Response
+from fastapi.responses import StreamingResponse
 
 import models
-from auth import TokenAuthMiddleware, AGENT_AUTH_TOKEN
+from approval_store import ApprovalStore
+from auth import AGENT_AUTH_TOKEN, TokenAuthMiddleware
+from workflow_policy import load_policy
 
 try:
     import grpc
+
     import classify_pb2
     import classify_pb2_grpc
     GRPC_AVAILABLE = True
@@ -47,8 +58,8 @@ try:
     from opentelemetry import trace
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.export import (
-        SimpleSpanProcessor,
         ConsoleSpanExporter,
+        SimpleSpanProcessor,
     )
     _otel_endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "")
     # Optional OTLP headers ("k1=v1,k2=v2"), e.g. multi-tenant Tempo
@@ -162,14 +173,14 @@ class A2AClient:
     """Discovers and communicates with A2A-compliant agents."""
 
     def __init__(self):
-        self.agents: Dict[str, models.DiscoveredAgent] = {}
+        self.agents: dict[str, models.DiscoveredAgent] = {}
 
     def _auth_headers(self) -> dict:
         if AGENT_AUTH_TOKEN:
             return {"Authorization": f"Bearer {AGENT_AUTH_TOKEN}"}
         return {}
 
-    async def discover(self, base_url: str) -> Optional[models.DiscoveredAgent]:
+    async def discover(self, base_url: str) -> models.DiscoveredAgent | None:
         """Fetch /.well-known/agent-card.json and register the agent."""
         url = f"{base_url.rstrip('/')}/.well-known/agent-card.json"
         try:
@@ -198,7 +209,7 @@ class A2AClient:
 
     async def send_task(
         self, agent_name: str, text: str, model_override: str = "",
-        endpoint_override: str = "",
+        endpoint_override: str = "", governance: dict | None = None,
     ) -> dict:
         """Send a tasks/send JSON-RPC request to a discovered agent."""
         agent = self.agents.get(agent_name)
@@ -218,6 +229,8 @@ class A2AClient:
             params["model_override"] = model_override
         if endpoint_override:
             params["endpoint_override"] = endpoint_override
+        if governance:
+            params["governance"] = governance
 
         rpc_request = {
             "jsonrpc": "2.0",
@@ -239,10 +252,10 @@ class A2AClient:
             logger.error("Task send to %s failed: %s", agent_name, e)
             return {"error": str(e)}
 
-    def list_agents(self) -> List[models.DiscoveredAgent]:
+    def list_agents(self) -> list[models.DiscoveredAgent]:
         return list(self.agents.values())
 
-    def get_agent(self, name: str) -> Optional[models.DiscoveredAgent]:
+    def get_agent(self, name: str) -> models.DiscoveredAgent | None:
         return self.agents.get(name)
 
 
@@ -309,14 +322,14 @@ class SemanticRouter:
     def active(self) -> bool:
         return self.mode != "inactive"
 
-    async def classify(self, text: str) -> Optional[models.ClassificationResult]:
+    async def classify(self, text: str) -> models.ClassificationResult | None:
         if self.mode == "llm-d-sc" and self.stub:
             return await self._classify_grpc(text)
         elif self.mode == "llm-fallback":
             return await self._classify_llm(text)
         return None
 
-    async def _classify_grpc(self, text: str) -> Optional[models.ClassificationResult]:
+    async def _classify_grpc(self, text: str) -> models.ClassificationResult | None:
         start = time.monotonic()
         try:
             request = classify_pb2.ClassifyRequest(
@@ -350,7 +363,7 @@ class SemanticRouter:
             logger.warning("llm-d-sc classify failed (%s), trying LLM fallback", e)
             return await self._classify_llm(text)
 
-    async def _classify_llm(self, text: str) -> Optional[models.ClassificationResult]:
+    async def _classify_llm(self, text: str) -> models.ClassificationResult | None:
         if not MODEL_ENDPOINT:
             return None
         # Classify with MODEL_CLASSIFY (complex tier by default). The
@@ -427,6 +440,10 @@ WORKFLOW_DEFINITIONS = {
 }
 
 
+def _requests_task_creation(text: str) -> bool:
+    return bool(re.search(r"\bcreate\s+(?:an?\s+)?(?:[a-z-]+\s+){0,3}task\b", text.lower()))
+
+
 async def execute_workflow(
     a2a_client: A2AClient,
     query: str,
@@ -441,6 +458,8 @@ async def _execute_workflow_inner(
     query: str,
     workflow_type: str,
 ) -> models.WorkflowResponse:
+    policy = load_policy()
+    workflow_id = str(uuid.uuid4())
     classification = None
     model_override = ""
     endpoint_override = ""
@@ -490,8 +509,8 @@ async def _execute_workflow_inner(
             WORKFLOW_DEFINITIONS["comprehensive"],
         )
 
-        steps: List[models.WorkflowStep] = []
-        agents_involved: List[str] = []
+        steps: list[models.WorkflowStep] = []
+        agents_involved: list[str] = []
         total_start = time.monotonic()
 
         context = query
@@ -504,9 +523,35 @@ async def _execute_workflow_inner(
             }) if tracer else None
 
             try:
+                if (
+                    agent_name == "executor"
+                    and policy.requires_approval("executor", "create_task")
+                    and _requests_task_creation(context)
+                ):
+                    approval = approval_store.create(
+                        workflow_id, context, policy.reviewer_profile, policy.checksum
+                    )
+                    steps.append(models.WorkflowStep(
+                        agent="executor", action=action,
+                        result="Remediation paused: approval required before create_task.",
+                        latency_ms=0,
+                        policy_decisions=[{"tool": "create_task", "decision": "approval_required"}],
+                    ))
+                    agents_involved.append(agent_name)
+                    total_latency = round((time.monotonic() - total_start) * 1000, 2)
+                    response = models.WorkflowResponse(
+                        workflow_id=workflow_id, status="pending_approval", steps=steps,
+                        total_latency_ms=total_latency,
+                        agents_involved=list(dict.fromkeys(agents_involved)),
+                        classification=classification, policy=policy.public_dict(),
+                        approval=ApprovalStore.public(approval), ai_disclaimer=AI_DISCLAIMER,
+                    )
+                    workflow_evidence[workflow_id] = response.model_dump()
+                    return response
                 task_text = f"[{action}] {context}"
                 result = await a2a_client.send_task(
-                    agent_name, task_text, model_override, endpoint_override
+                    agent_name, task_text, model_override, endpoint_override,
+                    governance={"allowed_tools": policy.allowed_tools(agent_name)},
                 )
             finally:
                 step_latency = round((time.monotonic() - step_start) * 1000, 2)
@@ -532,13 +577,13 @@ async def _execute_workflow_inner(
             _wf_span.set_attribute("workflow.steps_count", len(steps))
 
         response = models.WorkflowResponse(
+            workflow_id=workflow_id,
             steps=steps,
             total_latency_ms=total_latency,
             agents_involved=list(dict.fromkeys(agents_involved)),
-            classification=classification,
+            classification=classification, policy=policy.public_dict(),
             ai_disclaimer=AI_DISCLAIMER,
         )
-
         # MLflow audit trail: record what was asked, what was decided,
         # which model was used, and how long each step took. Run in a
         # background task so the audit trail never delays the API response.
@@ -578,6 +623,10 @@ async def _execute_workflow_inner(
             import threading
             threading.Thread(target=_log_mlflow, daemon=True).start()
 
+        workflow_evidence[workflow_id] = response.model_dump()
+        if any("blocked by guardrails" in step.result.lower() for step in response.steps):
+            global latest_guardrail_evidence
+            latest_guardrail_evidence = response.model_dump()
         return response
     finally:
         if _wf_span:
@@ -603,19 +652,38 @@ def _extract_result_text(rpc_response: dict) -> str:
     return " ".join(texts) if texts else "No text in response"
 
 
+def _sanitize_evidence(value):
+    if isinstance(value, dict):
+        return {key: _sanitize_evidence(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_sanitize_evidence(item) for item in value]
+    if not isinstance(value, str):
+        return value
+    sanitized = re.sub(r"\bsk-[A-Za-z0-9_-]+", "[REDACTED]", value)
+    sanitized = re.sub(r"\bBearer\s+\S+", "Bearer [REDACTED]", sanitized, flags=re.IGNORECASE)
+    for env_name in ("MODEL_API_KEY", "AGENT_AUTH_TOKEN"):
+        secret = os.environ.get(env_name, "")
+        if secret:
+            sanitized = sanitized.replace(secret, "[REDACTED]")
+    return sanitized
+
+
 # ---------------------------------------------------------------------------
 # FastAPI application
 # ---------------------------------------------------------------------------
 
 a2a_client = A2AClient()
 semantic_router = SemanticRouter(SEMANTIC_ROUTER_ENDPOINT)
+approval_store = ApprovalStore()
+workflow_evidence: dict[str, dict] = {}
+latest_guardrail_evidence: dict = {"status": "not-captured"}
 
 
-def _agent_urls() -> List[str]:
+def _agent_urls() -> list[str]:
     return [u.strip().rstrip("/") for u in AGENT_URLS.split(",") if u.strip()]
 
 
-async def _discover_missing_agents(urls: List[str]) -> int:
+async def _discover_missing_agents(urls: list[str]) -> int:
     registered_urls = {agent.url for agent in a2a_client.list_agents()}
     for url in urls:
         if url not in registered_urls:
@@ -623,7 +691,7 @@ async def _discover_missing_agents(urls: List[str]) -> int:
     return len(a2a_client.list_agents())
 
 
-async def _discovery_loop(urls: List[str]):
+async def _discovery_loop(urls: list[str]):
     """Keep discovering agents that were unavailable during startup."""
     while True:
         await asyncio.sleep(AGENT_DISCOVERY_INTERVAL)
@@ -700,7 +768,14 @@ async def ready(response: Response):
     """Report ready only after every configured agent is registered."""
     agents = a2a_client.list_agents()
     expected = len(_agent_urls())
-    is_ready = len(agents) >= expected
+    policy_valid = True
+    policy_error = ""
+    try:
+        load_policy()
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        policy_valid = False
+        policy_error = str(exc)
+    is_ready = len(agents) >= expected and policy_valid
     if not is_ready:
         response.status_code = 503
     return {
@@ -708,6 +783,8 @@ async def ready(response: Response):
         "agents_discovered": len(agents),
         "agents_expected": expected,
         "agent_names": [a.name for a in agents],
+        "policy_valid": policy_valid,
+        "policy_error": policy_error,
     }
 
 
@@ -745,6 +822,102 @@ async def list_agents():
         "agents": [a.model_dump() for a in agents],
         "count": len(agents),
     }
+
+
+@app.get("/api/v1/policy")
+async def get_policy():
+    return load_policy().public_dict()
+
+
+@app.get("/api/v1/approvals")
+async def list_approvals():
+    return {"approvals": approval_store.list_public()}
+
+
+@app.post("/api/v1/approvals/{approval_id}/approve")
+async def approve(approval_id: str):
+    item, claimed = approval_store.claim_execution(approval_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="approval not found")
+    if not claimed:
+        return ApprovalStore.public(item)
+    result = await a2a_client.send_task(
+        "executor", f"[execute] {item['query']}",
+        governance={"allowed_tools": ["create_task"], "approved_tools": ["create_task"]},
+    )
+    decided = approval_store.complete(approval_id, _extract_result_text(result))
+    if item["workflow_id"] in workflow_evidence:
+        workflow_evidence[item["workflow_id"]]["status"] = "completed_after_approval"
+        workflow_evidence[item["workflow_id"]]["approval"] = ApprovalStore.public(decided)
+    return ApprovalStore.public(decided)
+
+
+@app.post("/api/v1/approvals/{approval_id}/deny")
+async def deny(approval_id: str):
+    item = approval_store.get(approval_id)
+    decided = approval_store.decide(approval_id, "denied")
+    if not decided:
+        raise HTTPException(status_code=404, detail="approval not found")
+    if item and item["workflow_id"] in workflow_evidence:
+        workflow_evidence[item["workflow_id"]]["status"] = "denied"
+        workflow_evidence[item["workflow_id"]]["approval"] = ApprovalStore.public(decided)
+    return ApprovalStore.public(decided)
+
+
+@app.get("/api/v1/proof-pack/{workflow_id}")
+async def proof_pack(workflow_id: str):
+    evidence = workflow_evidence.get(workflow_id)
+    if not evidence:
+        raise HTTPException(status_code=404, detail="workflow not found")
+    policy = load_policy()
+    manifest = {
+        "schema_version": "1.0.0", "workflow_id": workflow_id,
+        "generated_at": int(time.time()), "policy_checksum": policy.checksum,
+        "image_digest": os.environ.get("IMAGE_DIGEST", "unknown"),
+        "source_commit": os.environ.get("SOURCE_COMMIT", "unknown"),
+    }
+    reviewer_profile = {
+        "apiVersion": "agents.launchpad.redhat.com/v1alpha1",
+        "kind": "ReviewerProfile", "metadata": {"name": policy.reviewer_profile},
+        "spec": {"decisions": ["approve", "deny"], "tools": ["create_task"]},
+    }
+    agent_card = {
+        "name": "executor", "description": "Executes approved remediation actions",
+        "version": "0.1.0", "protocolVersion": "0.2.6",
+        "skills": [{"id": "execute", "name": "Execute", "description": "Execute a governed action"}],
+    }
+    baseline = {
+        "policy": "certified-baseline", "expected_status": "completed",
+        "agents": ["research", "analyst", "executor"],
+        "remediation": "create_task executes without approval",
+    }
+    files = {
+        "manifest.json": json.dumps(manifest, indent=2),
+        "baseline-workflow-summary.json": json.dumps(baseline, indent=2),
+        "governed-workflow-summary.json": json.dumps(_sanitize_evidence(evidence), indent=2),
+        "workflow-policy.json": json.dumps(policy.public_dict(), indent=2),
+        "reviewer-profile.json": json.dumps(reviewer_profile, indent=2),
+        "agent-card.json": json.dumps(agent_card, indent=2),
+        "allowed-mcp-tools.json": json.dumps(policy.tools, indent=2),
+        "routing-evidence.json": json.dumps(_sanitize_evidence(evidence.get("classification") or {}), indent=2),
+        "agent-step-evidence.json": json.dumps(_sanitize_evidence(evidence.get("steps") or []), indent=2),
+        "guardrail-denial-evidence.json": json.dumps(_sanitize_evidence(latest_guardrail_evidence), indent=2),
+        "README.md": "Sanitized participant evidence. No runtime credentials are included.\n",
+        "reproduce.md": "Apply the workflow policy, restart multi-agent, rerun the incident, approve create_task, then restore by deleting the ConfigMap.\n",
+    }
+    checksums = "".join(
+        f"{hashlib.sha256(content.encode()).hexdigest()}  {name}\n"
+        for name, content in sorted(files.items())
+    )
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, content in files.items():
+            archive.writestr(name, content)
+        archive.writestr("checksums.sha256", checksums)
+    buffer.seek(0)
+    return StreamingResponse(buffer, media_type="application/zip", headers={
+        "Content-Disposition": f'attachment; filename="multi-agent-proof-{workflow_id}.zip"'
+    })
 
 
 @app.post("/api/v1/workflow")

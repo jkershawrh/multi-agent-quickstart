@@ -6,7 +6,7 @@ info:
     workflows. Discovers agents via agent-card.json, maintains a registry,
     and executes multi-step workflows by delegating tasks to specialized
     agents (research, analyst, executor). Runs on Intel Xeon CPU.
-  version: "1.0.0"
+  version: "1.1.0"
   contact:
     name: Red Hat AI Quickstarts
     url: https://github.com/rh-ai-quickstart
@@ -85,6 +85,61 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /api/v1/policy:
+    get:
+      operationId: getWorkflowPolicy
+      summary: Return the active sanitized workflow policy
+      responses:
+        "200":
+          description: Active or certified-baseline policy
+
+  /api/v1/approvals:
+    get:
+      operationId: listApprovals
+      summary: List sanitized approval state for this runtime
+      responses:
+        "200":
+          description: Approval list
+
+  /api/v1/approvals/{approval_id}/approve:
+    post:
+      operationId: approveRemediation
+      summary: Approve and resume one pending remediation
+      parameters:
+        - in: path
+          name: approval_id
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: Approval processed idempotently}
+        "404": {description: Approval not found}
+
+  /api/v1/approvals/{approval_id}/deny:
+    post:
+      operationId: denyRemediation
+      summary: Deny one pending remediation
+      parameters:
+        - in: path
+          name: approval_id
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: Denial processed idempotently}
+        "404": {description: Approval not found}
+
+  /api/v1/proof-pack/{workflow_id}:
+    get:
+      operationId: downloadProofPack
+      summary: Download the sanitized workflow proof ZIP
+      parameters:
+        - in: path
+          name: workflow_id
+          required: true
+          schema: {type: string}
+      responses:
+        "200": {description: ZIP proof pack}
+        "404": {description: Workflow not found}
 
 components:
   schemas:

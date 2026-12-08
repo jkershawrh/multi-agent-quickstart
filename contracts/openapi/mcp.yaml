@@ -5,7 +5,7 @@ info:
     Domain-agnostic tool server implementing the Model Context Protocol (MCP)
     over HTTP. Exposes tools for record lookup, knowledge base search, and
     task creation. Runs on Intel Xeon CPU.
-  version: "1.0.0"
+  version: "1.1.0"
   contact:
     name: Red Hat AI Quickstarts
     url: https://github.com/rh-ai-quickstart

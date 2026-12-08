@@ -5,6 +5,39 @@
 
 stages:
 
+  stage_governed_pilot:
+    description: "Policy-backed remediation is visible, reversible, compatible, and exportable"
+    threshold: 100
+    criteria:
+      baseline_compatible:
+        description: "No policy preserves the existing three-agent completed response"
+        points: 15
+        required: true
+      policy_contract:
+        description: "Versioned workflow policy validates and exposes only sanitized metadata"
+        points: 15
+        required: true
+      approval_required:
+        description: "create_task pauses before executor execution"
+        points: 20
+        required: true
+      tool_denied:
+        description: "An executor request for a non-allowed MCP tool is denied before its handler"
+        points: 15
+        required: true
+      approval_idempotent:
+        description: "Approve or deny can be decided only once"
+        points: 15
+        required: true
+      proof_pack_sanitized:
+        description: "Proof ZIP contains required evidence and no credential values"
+        points: 10
+        required: true
+      baseline_restore:
+        description: "Removing policy and restarting deterministically restores baseline"
+        points: 10
+        required: true
+
   stage_0_contracts:
     description: "All API contracts defined and parseable"
     threshold: 100

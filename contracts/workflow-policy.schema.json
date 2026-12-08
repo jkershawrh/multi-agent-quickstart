@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agents.launchpad.redhat.com/contracts/workflow-policy/1.0.0",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "properties": {
+    "apiVersion": {"const": "agents.launchpad.redhat.com/v1alpha1"},
+    "kind": {"const": "WorkflowPolicy"},
+    "metadata": {"type": "object", "required": ["name"]},
+    "spec": {
+      "type": "object",
+      "required": ["tools", "approvals"],
+      "properties": {
+        "tools": {"type": "object"},
+        "approvals": {"type": "array"}
+      }
+    }
+  }
+}

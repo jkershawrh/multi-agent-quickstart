@@ -2,8 +2,8 @@
 # Governs Stage 4 of the validation matrix.
 
 benchmark_rubric:
-  version: "2.0"
-  description: "Sequential functional and response-time validation for a domain-agnostic multi-agent workflow with semantic routing, MCP tools, and auth"
+  version: "2.1"
+  description: "Sequential functional and response-time validation for routing, MCP tools, auth, policy-backed approval, and proof export"
 
   verification_policy:
     verified_means: "Measured by a live endpoint in the target environment"
@@ -86,3 +86,14 @@ benchmark_rubric:
       max_ms: 2000
       required_fields: ["steps", "total_latency_ms"]
       notes: "Should be significantly faster than comprehensive workflow."
+
+    governance_overhead:
+      description: "Policy evaluation and creation of a pending approval, excluding model inference"
+      max_ms: 250
+      required_fields: ["workflow_id", "status", "policy", "approval"]
+      notes: "The pilot reviewer is deterministic application policy and adds no MaaS request."
+
+    proof_pack_export:
+      description: "Generate a sanitized in-memory participant ZIP after a completed journey"
+      max_ms: 1000
+      required_fields: ["manifest.json", "checksums.sha256"]

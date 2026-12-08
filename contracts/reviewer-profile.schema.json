@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agents.launchpad.redhat.com/contracts/reviewer-profile/1.0.0",
+  "type": "object",
+  "required": ["apiVersion", "kind", "metadata", "spec"],
+  "properties": {
+    "apiVersion": {"const": "agents.launchpad.redhat.com/v1alpha1"},
+    "kind": {"const": "ReviewerProfile"},
+    "metadata": {"type": "object", "required": ["name"]},
+    "spec": {"type": "object", "required": ["decisions", "scope"]}
+  }
+}
