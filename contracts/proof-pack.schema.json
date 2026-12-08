@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://agents.launchpad.redhat.com/contracts/proof-pack/1.0.0",
+  "type": "object",
+  "required": ["schema_version", "workflow_id", "generated_at", "policy_checksum", "image_digest", "source_commit"],
+  "properties": {
+    "schema_version": {"const": "1.0.0"},
+    "workflow_id": {"type": "string"},
+    "generated_at": {"type": "integer"},
+    "policy_checksum": {"type": "string"},
+    "image_digest": {"type": "string"},
+    "source_commit": {"type": "string"}
+  }
+}

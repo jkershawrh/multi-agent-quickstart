@@ -134,6 +134,7 @@ class WorkflowStep(BaseModel):
     action: str
     result: str
     latency_ms: float
+    policy_decisions: List[dict] = []
 
 
 class WorkflowResponse(BaseModel):
@@ -141,6 +142,10 @@ class WorkflowResponse(BaseModel):
     total_latency_ms: float
     agents_involved: List[str]
     classification: Optional[ClassificationResult] = None
+    workflow_id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    status: str = "completed"
+    policy: Optional[dict] = None
+    approval: Optional[dict] = None
     ai_disclaimer: str = (
         "Agent responses are AI-generated -- verify "
         "recommendations with qualified professionals."

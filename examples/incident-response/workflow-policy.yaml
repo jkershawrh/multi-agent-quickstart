@@ -1,0 +1,16 @@
+apiVersion: agents.launchpad.redhat.com/v1alpha1
+kind: WorkflowPolicy
+metadata:
+  name: incident-response-governance
+spec:
+  tools:
+    research:
+      allow: [lookup_record, search_knowledge_base]
+    analyst:
+      allow: [search_knowledge_base]
+    executor:
+      allow: [create_task]
+  approvals:
+    - tool: create_task
+      reviewerProfile: incident-commander
+      action: require-approval

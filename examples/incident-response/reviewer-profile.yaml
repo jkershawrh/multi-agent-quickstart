@@ -1,0 +1,9 @@
+apiVersion: agents.launchpad.redhat.com/v1alpha1
+kind: ReviewerProfile
+metadata:
+  name: incident-commander
+spec:
+  description: Human reviewer for risky incident remediation actions.
+  decisions: [approve, deny]
+  scope:
+    tools: [create_task]

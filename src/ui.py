@@ -1,12 +1,18 @@
 """Gradio UI for the Multi-Agent Quickstart."""
 
 import os
+import tempfile
 
 import gradio as gr
 import httpx
 
 ORCHESTRATOR_URL = os.environ.get("ORCHESTRATOR_URL", "http://localhost:8000")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "http://localhost:8004")
+AGENT_AUTH_TOKEN = os.environ.get("AGENT_AUTH_TOKEN", "")
+
+
+def _headers() -> dict:
+    return {"Authorization": f"Bearer {AGENT_AUTH_TOKEN}"} if AGENT_AUTH_TOKEN else {}
 
 WORKFLOW_CHOICES = ["auto", "lightweight", "standard", "comprehensive", "general"]
 
@@ -28,6 +34,7 @@ def run_workflow(query: str, workflow_type: str) -> tuple[str, str, str]:
         resp = httpx.post(
             f"{ORCHESTRATOR_URL}/api/v1/workflow",
             json={"query": query, "workflow_type": workflow_type},
+            headers=_headers(),
             timeout=120.0,
         )
         resp.raise_for_status()
@@ -65,6 +72,14 @@ def run_workflow(query: str, workflow_type: str) -> tuple[str, str, str]:
     routing_lines.append(f"Agents involved: {', '.join(data.get('agents_involved', []))}")
     routing_lines.append(f"Total latency:   {data.get('total_latency_ms', 'N/A')} ms")
     routing_lines.append(f"Steps:           {len(data.get('steps', []))}")
+    routing_lines.append(f"Status:          {data.get('status', 'completed')}")
+    routing_lines.append(f"Workflow ID:     {data.get('workflow_id', 'N/A')}")
+    policy = data.get("policy") or {}
+    routing_lines.append(f"Policy:          {policy.get('name', 'certified-baseline')}")
+    if data.get("approval"):
+        approval = data["approval"]
+        routing_lines.append(f"Approval ID:     {approval.get('approval_id')}")
+        routing_lines.append(f"Reviewer:        {approval.get('reviewer_profile')}")
 
     # --- Agent results panel ---
     agent_lines: list[str] = []
@@ -113,6 +128,10 @@ def run_workflow(query: str, workflow_type: str) -> tuple[str, str, str]:
                 elif line:
                     tool_lines.append(f"  {line}")
             tool_lines.append("")
+        for decision in step.get("policy_decisions", []):
+            tool_lines.append(
+                f"Policy: {decision.get('tool', 'tool')} -> {decision.get('decision', 'unknown')}"
+            )
 
     if not tool_lines:
         tool_lines.append("No MCP tools were called for this query.")
@@ -128,6 +147,50 @@ def run_workflow(query: str, workflow_type: str) -> tuple[str, str, str]:
     )
 
     return "\n".join(routing_lines), "\n".join(agent_lines), "\n".join(tool_lines)
+
+
+def fetch_policy_and_approvals() -> str:
+    try:
+        policy = httpx.get(f"{ORCHESTRATOR_URL}/api/v1/policy", headers=_headers(), timeout=10).json()
+        approvals = httpx.get(f"{ORCHESTRATOR_URL}/api/v1/approvals", headers=_headers(), timeout=10).json()
+        lines = [f"Policy: {policy.get('name')}", f"Active: {policy.get('active')}",
+                 f"Checksum: {policy.get('checksum')}", "", "Approvals:"]
+        for item in approvals.get("approvals", []):
+            lines.append(
+                f"{item.get('approval_id')} | {item.get('status')} | {item.get('tool')} | {item.get('reviewer_profile')}"
+            )
+        return "\n".join(lines)
+    except Exception as exc:
+        return f"Connection error: {exc}"
+
+
+def decide_approval(approval_id: str, decision: str) -> str:
+    if not approval_id.strip():
+        return "Enter the approval ID shown by the workflow."
+    try:
+        response = httpx.post(
+            f"{ORCHESTRATOR_URL}/api/v1/approvals/{approval_id.strip()}/{decision}",
+            headers=_headers(), timeout=180,
+        )
+        response.raise_for_status()
+        item = response.json()
+        return f"{item.get('approval_id')} | {item.get('status')} | {item.get('result', 'No tool executed')}"
+    except Exception as exc:
+        return f"Approval error: {exc}"
+
+
+def download_proof_pack(workflow_id: str):
+    if not workflow_id.strip():
+        raise gr.Error("Enter a workflow ID.")
+    response = httpx.get(
+        f"{ORCHESTRATOR_URL}/api/v1/proof-pack/{workflow_id.strip()}",
+        headers=_headers(), timeout=30,
+    )
+    response.raise_for_status()
+    path = os.path.join(tempfile.gettempdir(), f"multi-agent-proof-{workflow_id.strip()}.zip")
+    with open(path, "wb") as output:
+        output.write(response.content)
+    return path
 
 
 def fetch_agents() -> str:
@@ -303,6 +366,22 @@ with gr.Blocks(title="Multi-Agent Quickstart", theme=gr.themes.Soft()) as demo:
         tools_btn = gr.Button("Refresh Tools")
         tools_output = gr.Textbox(label="Available MCP Tools", lines=20)
         tools_btn.click(fn=fetch_tools, inputs=[], outputs=tools_output)
+
+    with gr.Tab("Governance"):
+        governance_refresh = gr.Button("Refresh Policy and Approvals")
+        governance_output = gr.Textbox(label="Policy and Approval State", lines=12)
+        governance_refresh.click(fn=fetch_policy_and_approvals, inputs=[], outputs=governance_output)
+        approval_id = gr.Textbox(label="Approval ID")
+        with gr.Row():
+            approve_btn = gr.Button("Approve", variant="primary")
+            deny_btn = gr.Button("Deny")
+        decision_output = gr.Textbox(label="Decision Result", lines=5)
+        approve_btn.click(fn=lambda value: decide_approval(value, "approve"), inputs=approval_id, outputs=decision_output)
+        deny_btn.click(fn=lambda value: decide_approval(value, "deny"), inputs=approval_id, outputs=decision_output)
+        workflow_id = gr.Textbox(label="Workflow ID")
+        export_btn = gr.Button("Download Sanitized Proof Pack")
+        proof_file = gr.File(label="Participant Proof Pack")
+        export_btn.click(fn=download_proof_pack, inputs=workflow_id, outputs=proof_file)
 
     with gr.Tab("System Status"):
         stats_btn = gr.Button("Refresh")

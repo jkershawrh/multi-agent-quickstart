@@ -254,6 +254,40 @@ sequenceDiagram
 | Runtime | Local processes or Compose | Pods, Services, Route, Helm, and KServe | Agent lifecycle and sandbox control planes |
 | Inference | Ollama or simulated responses | Red Hat AI Inference Server or MaaS | Governed gateway, semantic routing, llm-d, and vLLM workers |
 | Identity | Optional shared bearer token | Kubernetes Secret-backed bearer token | Short-lived SPIFFE/SPIRE workload identity target |
-| Tools | Direct MCP calls | Direct in-cluster MCP calls | Claims-authorized MCP Gateway target |
+| Tools | Direct MCP calls | Role allow-lists and approval-gated in-cluster MCP calls | Claims-authorized MCP Gateway target |
 | Isolation | Local process boundary | Hardened pod SecurityContext | OpenShell or agent-sandbox and optional Kata target |
 | Evidence level | Automated local and demo validation | Live sequential Intel CPU validation | Architecture mapping; not end-to-end validated |
+
+## Pilot governance event flow
+
+The September pilot keeps the three-agent topology. The reviewer is a human
+decision represented by a versioned profile and orchestrator policy, not a
+fourth A2A runtime agent.
+
+```mermaid
+sequenceDiagram
+    actor Learner
+    participant UI
+    participant O as Orchestrator
+    participant R as Research
+    participant A as Analyst
+    participant E as Executor
+    participant M as MCP tools
+    Learner->>UI: Run incident baseline
+    UI->>O: workflow request
+    O->>R: A2A investigate
+    R->>M: allowed lookup and search
+    O->>A: A2A analyze
+    O-->>UI: create_task pending approval
+    Learner->>UI: Approve remediation
+    UI->>O: approve once
+    O->>E: A2A execute with approved create_task
+    E->>M: authorized create_task
+    M-->>E: task confirmation
+    O-->>UI: completed decision and proof export
+```
+
+If the policy is absent, the certified baseline remains unchanged. Invalid
+configured policy fails readiness; pod restart discards pending approvals and
+never implies consent. The compact Launchpad deployment remains one application
+pod plus one Showroom pod per seat.
