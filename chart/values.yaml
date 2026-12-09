@@ -63,7 +63,7 @@ model:
 # Orchestrator configuration
 orchestrator:
   replicas: 1
-  image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+  image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
   port: 8000
   # HAProxy route timeout. CPU inference workflows (several agents, one
   # LLM call each) routinely exceed the 30s default; 120s covers the
@@ -107,7 +107,7 @@ observability:
 agents:
   research:
     replicas: 1
-    image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+    image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
     port: 8001
     env:
       AGENT_NAME: research
@@ -122,7 +122,7 @@ agents:
 
   analyst:
     replicas: 1
-    image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+    image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
     port: 8002
     env:
       AGENT_NAME: analyst
@@ -137,7 +137,7 @@ agents:
 
   executor:
     replicas: 1
-    image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+    image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
     port: 8003
     env:
       AGENT_NAME: executor
@@ -153,7 +153,7 @@ agents:
 # MCP tool server -- data tools for agent workflows
 mcpServer:
   enabled: true
-  image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+  image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
   port: 8004
   resources:
     requests:
@@ -167,7 +167,7 @@ mcpServer:
 # replacement for TrustyAI Guardrails Orchestrator or another policy service.
 guardrails:
   enabled: true
-  image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+  image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
   port: 8005
   resources:
     requests:

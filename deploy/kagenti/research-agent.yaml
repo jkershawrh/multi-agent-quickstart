@@ -35,7 +35,7 @@ spec:
           emptyDir: {}
       containers:
         - name: agent
-          image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+          image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
           imagePullPolicy: Always
           command: ["uvicorn", "agent:app", "--host", "0.0.0.0", "--port", "8001"]
           ports:

@@ -1,4 +1,4 @@
-[![CI](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml/badge.svg)](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml)
+[![CI](https://github.com/rh-ai-quickstart/multi-agent-quickstart/actions/workflows/ci.yaml/badge.svg)](https://github.com/rh-ai-quickstart/multi-agent-quickstart/actions/workflows/ci.yaml)
 
 # Build multi-agent AI systems with open protocols
 
@@ -218,7 +218,7 @@ Start with **Track 1** to learn the patterns. Move to **Track 2** to deploy on O
 ### Step 1: Start the stack
 
 ```bash
-git clone https://github.com/jkershawrh/multi-agent-quickstart.git
+git clone https://github.com/rh-ai-quickstart/multi-agent-quickstart.git
 cd multi-agent-quickstart
 ./demo.sh
 ```
@@ -412,7 +412,7 @@ Stop the stack with `Ctrl+C`.
 ### Step 2: Deploy with Helm
 
 ```bash
-git clone https://github.com/jkershawrh/multi-agent-quickstart.git
+git clone https://github.com/rh-ai-quickstart/multi-agent-quickstart.git
 cd multi-agent-quickstart
 oc new-project multi-agent-quickstart
 

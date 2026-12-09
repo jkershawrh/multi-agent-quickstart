@@ -24,7 +24,7 @@ spec:
           emptyDir: {}
       containers:
         - name: mcp-server
-          image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
+          image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
           imagePullPolicy: Always
           ports:
             - name: http
