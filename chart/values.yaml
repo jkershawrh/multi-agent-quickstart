@@ -79,6 +79,15 @@ orchestrator:
       cpu: "2"
       memory: "512Mi"
 
+# MLflow experiment tracking -- the blueprint's audit-trail surface.
+# The MLflow tracking server URI (e.g. http://mlflow:5000). Empty = disabled.
+# Each workflow creates an MLflow run with query, routing decision, model
+# used, and per-step latency metrics -- the "what did the agent decide"
+# record that OTel spans don't carry.
+mlflow:
+  trackingUri: ""
+  experimentName: "multi-agent-quickstart"
+
 observability:
   # Optional OTLP/gRPC collector endpoint, for example http://jaeger-collector:4317
   # or a TempoStack distributor:

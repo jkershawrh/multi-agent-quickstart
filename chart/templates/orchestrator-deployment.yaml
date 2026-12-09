@@ -51,6 +51,14 @@ spec:
               value: {{ .Values.model.simpleModel | quote }}
             - name: MODEL_COMPLEX
               value: {{ .Values.model.complexModel | quote }}
+            {{- if .Values.mlflow.trackingUri }}
+            - name: MLFLOW_TRACKING_URI
+              value: {{ .Values.mlflow.trackingUri | quote }}
+            {{- end }}
+            {{- if and .Values.mlflow.trackingUri .Values.mlflow.experimentName }}
+            - name: MLFLOW_EXPERIMENT_NAME
+              value: {{ .Values.mlflow.experimentName | quote }}
+            {{- end }}
             {{- if .Values.observability.otlpEndpoint }}
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.observability.otlpEndpoint | quote }}

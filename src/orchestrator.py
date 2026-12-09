@@ -84,8 +84,30 @@ try:
 except ImportError:
     OTEL_AVAILABLE = False
 
+# ----------------------------------------------------------------------------
+# MLflow experiment tracking -- the blueprint's audit-trail surface.
+# OTel spans fire for operational observability (latency, bottlenecks);
+# MLflow runs record what the agent *decided* (query, routing, model,
+# per-step results) for data-science and compliance review.
+# ----------------------------------------------------------------------------
+try:
+    import mlflow
+    _mlflow_uri = os.environ.get("MLFLOW_TRACKING_URI", "")
+    MLFLOW_AVAILABLE = bool(_mlflow_uri)
+    if MLFLOW_AVAILABLE:
+        mlflow.set_tracking_uri(_mlflow_uri)
+        _mlflow_exp = os.environ.get("MLFLOW_EXPERIMENT_NAME", "multi-agent-quickstart")
+        mlflow.set_experiment(_mlflow_exp)
+except ImportError:
+    MLFLOW_AVAILABLE = False
+
+
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("orchestrator")
+if MLFLOW_AVAILABLE:
+    logger.info("MLflow tracking: %s (experiment: %s)", _mlflow_uri, _mlflow_exp)
+else:
+    logger.info("MLflow tracking disabled (no tracking URI or mlflow not installed)")
 
 if OTEL_AVAILABLE:
     tracer = trace.get_tracer("orchestrator")
@@ -509,13 +531,54 @@ async def _execute_workflow_inner(
             _wf_span.set_attribute("workflow.total_latency_ms", total_latency)
             _wf_span.set_attribute("workflow.steps_count", len(steps))
 
-        return models.WorkflowResponse(
+        response = models.WorkflowResponse(
             steps=steps,
             total_latency_ms=total_latency,
             agents_involved=list(dict.fromkeys(agents_involved)),
             classification=classification,
             ai_disclaimer=AI_DISCLAIMER,
         )
+
+        # MLflow audit trail: record what was asked, what was decided,
+        # which model was used, and how long each step took. Run in a
+        # background task so the audit trail never delays the API response.
+        if MLFLOW_AVAILABLE:
+            def _log_mlflow():
+                try:
+                    with mlflow.start_run(run_name=f"workflow:{query[:50]}") as run:
+                        mlflow.log_params({
+                            "query": query[:500],
+                            "workflow_requested": workflow_type,
+                            "workflow_resolved": workflow_type,
+                            "agents": ",".join(dict.fromkeys(agents_involved)),
+                            "steps_count": len(steps),
+                        })
+                        if classification:
+                            mlflow.log_params({
+                                "classification_label": classification.signals[0].label
+                                    if classification.signals else "unknown",
+                                "classification_latency_ms": classification.latency_ms,
+                            })
+                        mlflow.set_tags({
+                            "model_override": model_override or "default",
+                            "routing_mode": semantic_router.mode,
+                            "framework": "multi-agent-quickstart",
+                        })
+                        mlflow.log_metrics({
+                            "total_latency_ms": float(total_latency),
+                            **{
+                                f"step_{s.agent}_{s.action}_ms": float(s.latency_ms)
+                                for s in steps
+                            },
+                        })
+                        logger.info("MLflow run logged: %s", run.info.run_id)
+                except Exception as e:
+                    logger.warning("MLflow run logging failed: %s", e)
+
+            import threading
+            threading.Thread(target=_log_mlflow, daemon=True).start()
+
+        return response
     finally:
         if _wf_span:
             _wf_span.end()
