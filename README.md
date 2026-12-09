@@ -539,6 +539,8 @@ oc apply -f deploy/kagenti/executor-agent.yaml
 
 **What this track demonstrates:** Kagenti `AgentRuntime` enrollment, A2A protocol discovery labels, service-account-scoped workloads, and agent lifecycle management. SPIFFE-based workload identity and automatic credential rotation are an advanced cluster integration, not enabled by these manifests alone.
 
+> **Validated (OpenShift 4.22, agents-operator lineage):** with the Kagenti operator installed, `oc apply` of these manifests enrolled all four workloads (`AgentRuntime` Ready=True), the operator applied the `kagenti.io/type` labels (which a `ValidatingAdmissionPolicy` prevents setting by hand), the `protocol.kagenti.io/a2a` labels triggered automatic card discovery, and A2A `tasks/send` round-tripped through an enrolled agent with MCP enrichment via the enrolled tool workload. Note that the standalone `AgentCard` CR is deprecated in current operators -- `AgentRuntime.status.card` is the supported discovery surface, and both work with these manifests. Agent cards must use the object form of `provider` (`{"organization": ..., "url": ...}`); a plain string fails card parsing in the operator.
+
 ### Step 2: Enable OpenTelemetry tracing
 
 The orchestrator instruments every workflow with OpenTelemetry spans. By default, traces go to the console log. To send them to Jaeger or Tempo:
