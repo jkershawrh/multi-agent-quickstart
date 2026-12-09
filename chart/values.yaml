@@ -24,11 +24,16 @@ model:
   # so agents always request a model the in-cluster vLLM actually serves.
   # Set explicitly when pointing model.endpoint at an external service.
   name: ""
-  simpleModel: "Qwen/Qwen2.5-0.5B-Instruct"
-  complexModel: "Qwen/Qwen2.5-1.5B-Instruct"
+  # Default model family: IBM Granite, the Red Hat/IBM-aligned model used
+  # for the validated CPU profile (see README "Sequential CPU validation").
+  # Both tiers default to the same model, which the chart collapses into a
+  # single vLLM runtime; set different models per tier to demonstrate
+  # multi-model routing.
+  simpleModel: "ibm-granite/granite-3.3-2b-instruct"
+  complexModel: "ibm-granite/granite-3.3-2b-instruct"
   # KServe downloads these Hugging Face repositories into /mnt/models.
-  simpleStorageUri: "hf://Qwen/Qwen2.5-0.5B-Instruct"
-  complexStorageUri: "hf://Qwen/Qwen2.5-1.5B-Instruct"
+  simpleStorageUri: "hf://ibm-granite/granite-3.3-2b-instruct"
+  complexStorageUri: "hf://ibm-granite/granite-3.3-2b-instruct"
   image: registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:dd104214095322ca92fb71149ae2bea8cfff54d6d261079740f673a840ed0795
   # vLLM CPU tuning (the README's validated profile). VLLM_CPU_KVCACHE_SPACE
   # is critical: when unset, vLLM sizes its KV cache from host RAM and gets

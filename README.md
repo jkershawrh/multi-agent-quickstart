@@ -428,14 +428,20 @@ helm install multi-agent-quickstart chart/ \
   --set guardrails.image="$APP_IMAGE"
 
 # Or with Red Hat AI Inference Server model serving
+# (chart defaults: IBM Granite 3.3 2B for both tiers -- the validated CPU
+# profile. Override the model.* values to serve a different model family
+# or distinct simple/complex tiers.)
 helm upgrade multi-agent-quickstart chart/ --reuse-values \
-  --set model.deploy=true \
-  --set model.simpleModel="Qwen/Qwen2.5-0.5B-Instruct" \
-  --set model.simpleStorageUri="hf://Qwen/Qwen2.5-0.5B-Instruct" \
-  --set model.complexModel="Qwen/Qwen2.5-1.5B-Instruct" \
-  --set model.complexStorageUri="hf://Qwen/Qwen2.5-1.5B-Instruct"
+  --set model.deploy=true
 
-> **Model serving defaults (chart 0.2.0+):** when `simpleModel` and `complexModel` are identical, the chart deploys **one** vLLM runtime (named `<release>-model`) and wires both tiers to it -- two identical CPU runtimes on the same cores thrash generation. Model services are named so the KServe predictor hostname (`<name>-predictor-<namespace>`) stays within the 63-character DNS limit; use `model.nameOverride` if your release or namespace names are longer. Agents request `model.complexModel` by default (`model.name` overrides), predictor endpoints use the container port 8080 (KServe RawDeployment services are headless and do not translate ports), and the orchestrator route ships a 120s `haproxy.router.timeout` (`orchestrator.routeTimeout`) because CPU workflows exceed the 30s default. The vLLM CPU profile (KV cache, context length, eager mode, OMP threads, NUMA pinning) is configurable under `model.vllm` -- see [Sequential CPU validation](#sequential-cpu-validation) for why `ompThreadsBind` matters on multi-socket hosts.
+# Example: distinct tiers for multi-model routing
+helm upgrade multi-agent-quickstart chart/ --reuse-values \
+  --set model.simpleModel="ibm-granite/granite-3.3-2b-instruct" \
+  --set model.simpleStorageUri="hf://ibm-granite/granite-3.3-2b-instruct" \
+  --set model.complexModel="ibm-granite/granite-3.3-8b-instruct" \
+  --set model.complexStorageUri="hf://ibm-granite/granite-3.3-8b-instruct"
+
+> **Model serving defaults (chart 0.3.0+):** the chart defaults to the validated profile -- IBM Granite 3.3 2B for both tiers. When `simpleModel` and `complexModel` are identical, the chart deploys **one** vLLM runtime (named `<release>-model`) and wires both tiers to it -- two identical CPU runtimes on the same cores thrash generation. Model services are named so the KServe predictor hostname (`<name>-predictor-<namespace>`) stays within the 63-character DNS limit; use `model.nameOverride` if your release or namespace names are longer. Agents request `model.complexModel` by default (`model.name` overrides), predictor endpoints use the container port 8080 (KServe RawDeployment services are headless and do not translate ports), and the orchestrator route ships a 120s `haproxy.router.timeout` (`orchestrator.routeTimeout`) because CPU workflows exceed the 30s default. The vLLM CPU profile (KV cache, context length, eager mode, OMP threads, NUMA pinning) is configurable under `model.vllm` -- see [Sequential CPU validation](#sequential-cpu-validation) for why `ompThreadsBind` matters on multi-socket hosts.
 
 # Or with an external model endpoint
 helm upgrade multi-agent-quickstart chart/ --reuse-values \
