@@ -39,7 +39,8 @@ Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-
   - [Step 1: Deploy with Kagenti](#step-1-deploy-with-kagenti)
   - [Step 2: Enable OpenTelemetry tracing](#step-2-enable-opentelemetry-tracing)
   - [Step 3: Configure guardrails](#step-3-configure-guardrails)
-  - [Step 4: Experiment with models](#step-4-experiment-with-models)
+  - [Step 4: Run an agent in an Intel TDX confidential VM](#step-4-run-an-agent-in-an-intel-tdx-confidential-vm)
+  - [Step 5: Experiment with models](#step-5-experiment-with-models)
   - [Blueprint alignment](#blueprint-alignment)
   - [Production upgrade path](#production-upgrade-path)
   - [Customize for your domain](#customize-for-your-domain)
@@ -191,7 +192,7 @@ This quickstart can be deployed by a regular user with namespace-level permissio
 | **Requires** | Python 3.9+, Ollama | OpenShift 4.22, OpenShift AI 3.latest, Helm | Completed Track 1 or 2 |
 | **Models** | Ollama (learning only) | Red Hat AI Inference Server or MaaS | Any OpenAI-compatible endpoint |
 | **Semantic routing** | LLM fallback | Optional llm-d-sc | llm-d-sc integration |
-| **Sandboxing** | Process-level | Pod SecurityContext | OpenShell (documented) |
+| **Sandboxing** | Process-level | Pod SecurityContext | OpenShift Sandbox Containers + Intel TDX (validated) |
 | **Auth** | Optional shared token | K8s Secrets | SPIFFE/SPIRE integration path |
 | **Tracing** | Console exporter | OTLP to Jaeger/Tempo | Configured + explored |
 | **Guardrails** | Running | Running | Tested + understood |
@@ -589,7 +590,45 @@ curl -s -X POST http://localhost:8005/screen \
 
 The stub fails open if its service is unavailable so the lab remains runnable; production deployments should choose and enforce an explicit failure policy. **Production upgrade:** Replace `src/guardrails.py` with [TrustyAI Guardrails Orchestrator](https://github.com/trustyai-explainability) for policy-backed screening. The input/output integration points remain the same.
 
-### Step 4: Experiment with models
+### Step 4: Run an agent in an Intel TDX confidential VM
+
+On a cluster with OpenShift Sandbox Containers and a TDX-capable Xeon host (the `kata-cc` runtime class), an agent can run inside a hardware-isolated confidential VM. The validated flow:
+
+```bash
+# 1. Build the sandbox-profile image (small enough for the CDH guest
+#    image store -- the full image does not fit a confidential guest):
+podman build --platform linux/amd64 --format docker \
+  --build-arg BASE=registry.access.redhat.com/ubi9/ubi-minimal:latest \
+  -t multi-agent-quickstart:sandbox-micro -f src/Containerfile.sandbox src/
+# Push it to a registry the guest can pull (the cluster-internal registry
+# is not trusted by the guest's CDH image puller).
+
+# 2. Run an agent pod with the confidential runtime class
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: research-agent-tdx
+spec:
+  runtimeClassName: kata-cc
+  containers:
+  - name: agent
+    image: <registry>/multi-agent-quickstart:sandbox-micro
+    command: ["uvicorn", "agent:app", "--host", "0.0.0.0", "--port", "8001"]
+    env:
+    - name: AGENT_NAME
+      value: "research"
+    - name: AGENT_PORT
+      value: "8001"
+    resources:
+      requests: {memory: "4Gi", cpu: "2"}
+      limits: {memory: "4Gi", cpu: "2"}
+EOF
+```
+
+**Validated on OpenShift 4.22 / Xeon 6767P (Granite Rapids) with the TDX feature gate:** the agent pod ran in a `kata-cc` confidential VM (`confidential-guest-support=tdx`, `OVMF.inteltdx.fd` firmware, quote-generation socket wired for remote attestation), served its agent card and completed A2A `tasks/send` from inside the TD, and host-side `oc exec` into the pod was blocked by policy -- the host cannot introspect the guest. Two operational constraints discovered during validation: the CDH guest image store cannot unpack the full quickstart image (use `src/Containerfile.sandbox`, ~223 MB on the minimal base), and the guest pulls images itself, so the image must come from a registry the guest trusts (not the cluster-internal registry).
+
+### Step 5: Experiment with models
 
 The quickstart supports any OpenAI-compatible model endpoint:
 
@@ -622,7 +661,7 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 | Blueprint Component | This Quickstart | Red Hat Initiative | Status |
 |---|---|---|---|
 | **Agent orchestration (A2A)** | A2A agent cards + JSON-RPC | Signed AgentCards / lifecycle tooling | Protocol flow implemented; cards are not signed |
-| **Sandbox runtime** | SecurityContext (runAsNonRoot, drop ALL) | OpenShell + agent-sandbox; optional Kata | Pod hardening only |
+| **Sandbox runtime** | SecurityContext (runAsNonRoot, drop ALL); validated OpenShift Sandbox Containers with Intel TDX | OpenShift Sandbox Containers (Kata); Intel TDX confidential VMs | **TDX-validated**: agent ran in a `kata-cc` TDX confidential VM, A2A served from inside it, host-side exec blocked by policy |
 | **Harness** | Custom FastAPI loop | OpenClaw / LangGraph / custom | Implemented |
 | **Semantic routing (Tier 2)** | llm-d-sc + LLM fallback | vLLM Semantic Router / llm-d-sc | Implemented |
 | **Inference routing (Tier 3)** | Single model endpoint | llm-d Router / EPP | Not implemented |
@@ -642,7 +681,7 @@ To move from this quickstart to production on the blueprint:
 2. **Deploy the Kagenti operator** for agent lifecycle management, then configure SPIFFE/SPIRE identity issuance and AgentCard-based discovery for your cluster.
 3. **Add an MCP Gateway** (Envoy + Kuadrant/Authorino) in front of the MCP tool server for claims-based tool authorization.
 4. **Enable TrustyAI Guardrails** for ML-based input/output screening at the inference boundary.
-5. **Add OpenShell** for process-level sandboxing (seccomp, Landlock) inside each agent pod.
+5. **Run agents in confidential VMs** with OpenShift Sandbox Containers: the `kata-cc` runtime class on Intel TDX-capable Xeon hosts gives each agent a hardware-isolated TD, with host-side `exec` blocked by policy and remote attestation via the TDX quote generation service. Use `src/Containerfile.sandbox` for an image small enough for the CDH guest image store.
 
 Complete blueprint alignment additionally requires signed agent metadata, `NetworkPolicy` and optionally Kata isolation, short-lived SPIFFE/SPIRE workload identity, claims-based MCP authorization, governed tier-1/2/3 inference routing, MLflow-backed audit trails, and adversarial pre-production testing. Several of these components are emerging or preview technologies in the blueprint itself, so pin versions and report their maturity rather than labeling the whole stack “production-ready.”
 
@@ -735,6 +774,7 @@ AGENT_CONFIGS = {
 │   ├── classify_pb2.py       # Generated gRPC stubs (llm-d-sc)
 │   ├── classify_pb2_grpc.py  # Generated gRPC client (llm-d-sc)
 │   ├── Containerfile         # Container image definition
+│   ├── Containerfile.sandbox # Slim image for Kata/TDX confidential VMs
 │   └── requirements.txt      # Python dependencies
 ├── tests/                    # CDD -> TDD -> EDD validation (88 tests)
 ├── docker-compose.yml        # Local dev stack
@@ -751,7 +791,8 @@ AGENT_CONFIGS = {
 - [llm-d-sc Semantic Classifier](https://github.com/llm-d-incubation/llm-d-semantic-classifier) -- Low-latency Rust service for semantic classification of inference requests.
 - [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) -- Open protocol for connecting AI models to external tools and data sources.
 - [Kagenti operator / agents-operator](https://github.com/red-hat-data-services/agents-operator) -- Kubernetes operator for deploying and lifecycle management of AI agents and tools (SPIFFE identity, A2A discovery). The upstream Kagenti project was renamed [rossoctl](https://github.com/rossoctl/rossoctl) in 2026.
-- [OpenShell](https://github.com/NVIDIA/OpenShell) -- Sandbox runtime for AI agents providing process-level isolation.
+- [OpenShift Sandbox Containers](https://docs.redhat.com/en/documentation/openshift_sandboxed_containers/) -- Red Hat's Kata-based workload isolation, with the `kata-cc` runtime class providing Intel TDX confidential VMs on TDX-capable Xeon hosts.
+- [Intel TDX](https://www.intel.com/content/www/us/en/products/docs/accelerator-engines/intel-tdx.html) -- Intel Trust Domain Extensions: hardware-isolated confidential VMs with attestation, used for the validated confidential-agent profile.
 - [TrustyAI](https://github.com/trustyai-explainability) -- AI fairness, explainability, and guardrails for Red Hat OpenShift AI.
 - [Intel Xeon for Multi-Service Workloads](https://www.intel.com/content/www/us/en/products/details/processors/xeon.html) -- Core-per-agent isolation and predictable performance.
 - [Red Hat OpenShift AI Documentation](https://docs.redhat.com/en/documentation/red_hat_openshift_ai_self-managed/) -- Enterprise AI platform for deploying and managing AI workloads.

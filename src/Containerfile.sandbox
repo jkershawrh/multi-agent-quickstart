@@ -1,0 +1,44 @@
+# Sandbox / confidential-computing profile.
+#
+# Runs the A2A agents, MCP tool server, and guardrails WITHOUT the
+# orchestrator-only dependencies (gRPC/llm-d-sc stubs, OTel exporters) or
+# the Gradio UI. The resulting image is small enough for the image store of
+# OpenShift Sandbox Containers guest VMs (kata / kata-cc with Intel TDX),
+# which cannot unpack the full image in its CDH guest store.
+#
+# Build:
+#   podman build --platform linux/amd64 --format docker \
+#     -t multi-agent-quickstart:sandbox -f Containerfile.sandbox .
+#
+# The default base (ubi9/python-311) is ~1.1 GB compressed, which exceeds
+# the CDH guest image store of OpenShift Sandbox Containers confidential
+# VMs. For kata / kata-cc (Intel TDX) guest VMs, build with the minimal base:
+#   podman build --platform linux/amd64 --format docker \
+#     --build-arg BASE=registry.access.redhat.com/ubi9/ubi-minimal:latest \
+#     -t multi-agent-quickstart:sandbox-micro -f Containerfile.sandbox .
+ARG BASE=registry.access.redhat.com/ubi9/python-311:latest
+FROM ${BASE}
+
+WORKDIR /opt/app-root/src
+
+# Install Python only on the minimal base (python-311 already has it).
+RUN if ! command -v python3.11 >/dev/null 2>&1; then \
+        microdnf install -y python3.11 python3.11-pip && microdnf clean all; \
+    fi
+
+RUN python3.11 -m pip install --no-cache-dir \
+    "fastapi>=0.104.0" \
+    "uvicorn>=0.24.0" \
+    "httpx>=0.25.0" \
+    "pydantic>=2.5.0"
+
+COPY models.py .
+COPY agent.py .
+COPY auth.py .
+COPY mcp_server.py .
+COPY guardrails.py .
+
+EXPOSE 8001 8004 8005
+
+# Default: run an A2A agent. Override CMD for the MCP server or guardrails.
+CMD ["uvicorn", "agent:app", "--host", "0.0.0.0", "--port", "8001"]
