@@ -164,6 +164,8 @@ Two CPU-deployment pitfalls are handled by the chart's `model.vllm` values and a
 - **KV-cache sizing:** without `VLLM_CPU_KVCACHE_SPACE` (default 8 GiB here), vLLM sizes its KV cache from *host* RAM and gets OOMKilled under the container memory limit on large-memory nodes.
 - **NUMA locality:** Kubernetes does not pin pod CPUs. vLLM binds its memory to NUMA node 0, so on multi-socket nodes its threads can be scheduled onto remote NUMA nodes and generation collapses to ~0.1 tokens/s. On multi-socket Xeon hosts, set `model.vllm.ompThreadsBind` to a node-0 core range (for example `0-31` for 32 threads -- `lscpu` inside the predictor shows the node-0 CPU list). This took the validated cluster from 0.1 to ~20 tokens/s.
 
+**AMX on Xeon (measured, Granite Rapids / Xeon 6767P):** the Red Hat AI Inference Server CPU image uses AMX-BF16 tile instructions via oneDNN on AMX-capable Xeon 5th-gen+ hosts. Measured with `ONEDNN_MAX_CPU_ISA=AVX512_CORE_BF16` (which excludes AMX) versus the default ISA selection, on the validated granite-3.3-2b profile: prefill throughput rose from 4,018 to 5,594 prompt tokens/s (**+39% with AMX**), while single-stream decode was unchanged (~28 tokens/s either way) -- expected, because decode is memory-bandwidth-bound and AMX accelerates compute. AMX therefore pays off on long prompts and batched prefill; it cannot speed up single-stream token generation on a memory-bound 2B model. No chart configuration is required: AMX is used automatically when the host and image support it.
+
 ## Requirements
 
 ### Minimum hardware requirements
