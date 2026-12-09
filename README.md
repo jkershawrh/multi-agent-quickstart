@@ -1,8 +1,8 @@
+[![CI](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml/badge.svg)](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml)
+
 # Build multi-agent AI systems with open protocols
 
 Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-agent auth on Red Hat OpenShift AI.
-
-[![CI](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml/badge.svg)](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml)
 
 ## Table of Contents
 
