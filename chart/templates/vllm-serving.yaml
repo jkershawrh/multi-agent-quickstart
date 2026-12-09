@@ -31,7 +31,9 @@ spec:
         - --model=/mnt/models
         - --served-model-name={{ $model.name }}
         - --port=8080
+        {{- if $.Values.model.vllm.maxModelLen }}
         - --max-model-len={{ $.Values.model.vllm.maxModelLen }}
+        {{- end }}
         {{- if $.Values.model.vllm.enforceEager }}
         - --enforce-eager
         {{- end }}
@@ -39,10 +41,14 @@ spec:
         - {{ . | quote }}
         {{- end }}
       env:
+        {{- if $.Values.model.vllm.kvCacheSpaceGb }}
         - name: VLLM_CPU_KVCACHE_SPACE
           value: {{ $.Values.model.vllm.kvCacheSpaceGb | quote }}
+        {{- end }}
+        {{- if $.Values.model.vllm.ompThreads }}
         - name: OMP_NUM_THREADS
           value: {{ $.Values.model.vllm.ompThreads | quote }}
+        {{- end }}
         {{- if $.Values.model.vllm.ompThreadsBind }}
         - name: VLLM_CPU_OMP_THREADS_BIND
           value: {{ $.Values.model.vllm.ompThreadsBind | quote }}

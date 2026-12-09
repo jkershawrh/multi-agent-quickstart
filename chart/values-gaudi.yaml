@@ -1,0 +1,49 @@
+# Intel Gaudi 3 profile for the multi-agent quickstart.
+#
+# Serves the same Granite model family on Intel Gaudi 3 (HL-325L)
+# accelerators instead of Xeon CPU. Use on a cluster with:
+#   - The Habana AI operator installed and a healthy driver (the node
+#     must carry the habana.ai/driver.version label; without it the
+#     device plugin stays unscheduled and habana.ai/gaudi reads 0)
+#   - KServe (Red Hat OpenShift AI) for the InferenceService wiring
+#
+# Deploy with:
+#   helm install multi-agent-quickstart chart/ -n multi-agent-quickstart \
+#     --create-namespace \
+#     -f chart/values-gaudi.yaml \
+#     --set orchestrator.image="$APP_IMAGE" \
+#     --set agents.research.image="$APP_IMAGE" \
+#     --set agents.analyst.image="$APP_IMAGE" \
+#     --set agents.executor.image="$APP_IMAGE" \
+#     --set mcpServer.image="$APP_IMAGE" \
+#     --set guardrails.image="$APP_IMAGE"
+#
+# Measured on a single Gaudi 3 (validated cluster, granite-3.3-2b):
+#   decode 70.7 tok/s and prefill 21,123 tok/s, vs 28.5 tok/s and
+#   5,594 tok/s on the 32-core Xeon AMX profile.
+model:
+  deploy: true
+  # Intel's OPEA vLLM Gaudi image. vault.habana.ai is not reachable from
+  # all lab networks; the Docker Hub OPEA image works. Pin a tag in
+  # production.
+  image: opea/vllm-gaudi:latest
+  simpleModel: "ibm-granite/granite-3.3-2b-instruct"
+  complexModel: "ibm-granite/granite-3.3-2b-instruct"
+  simpleStorageUri: "hf://ibm-granite/granite-3.3-2b-instruct"
+  complexStorageUri: "hf://ibm-granite/granite-3.3-2b-instruct"
+  resources:
+    requests:
+      habana.ai/gaudi: 1
+      cpu: "16"
+      memory: 64Gi
+    limits:
+      habana.ai/gaudi: 1
+      cpu: "16"
+      memory: 64Gi
+  vllm:
+    # CPU-only knobs stay unset on accelerators.
+    kvCacheSpaceGb: ""
+    maxModelLen: "4096"
+    enforceEager: false
+    ompThreads: ""
+    ompThreadsBind: ""
