@@ -118,6 +118,22 @@ class TestAgentCardServed:
         assert "defaultInputModes" in card
         assert "defaultOutputModes" in card
 
+    def test_agent_card_provider_is_object(self, research_client):
+        """Agent card provider is an object, not a string.
+
+        Current A2A consumers (including the Kagenti operator's
+        AgentCard parser) unmarshal provider into an AgentProvider
+        struct {organization, url}; a plain string fails card sync
+        with "cannot unmarshal string into ... provider of type
+        v1alpha1.AgentProvider".
+        """
+        card = research_client.get("/.well-known/agent-card.json").json()
+        provider = card["provider"]
+        assert isinstance(provider, dict), (
+            f"provider must be an object with organization/url, got string: {provider!r}"
+        )
+        assert provider.get("organization"), "provider.organization is required"
+
     def test_agent_card_skills_have_ids(self, research_client):
         """Each skill in the agent card has an id, name, and description."""
         card = research_client.get("/.well-known/agent-card.json").json()

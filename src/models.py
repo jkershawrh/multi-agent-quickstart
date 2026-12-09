@@ -30,13 +30,24 @@ class AgentSkill(BaseModel):
     examples: Optional[List[str]] = None
 
 
+class AgentProvider(BaseModel):
+    """Agent provider block per the A2A agent-card schema.
+
+    An object (not a string): current A2A consumers -- including the
+    Kagenti operator's AgentCard parser -- expect
+    {"organization": ..., "url": ...} and fail to parse a plain string.
+    """
+    organization: str = "Red Hat / Intel"
+    url: Optional[str] = None
+
+
 class AgentCard(BaseModel):
     name: str
     description: str
     version: str = "0.1.0"
     url: str = "http://localhost:8001"
     protocolVersion: str = "0.2.6"
-    provider: str = "Red Hat / Intel"
+    provider: AgentProvider = AgentProvider()
     capabilities: AgentCapabilities = AgentCapabilities()
     defaultInputModes: List[str] = ["text"]
     defaultOutputModes: List[str] = ["text"]
