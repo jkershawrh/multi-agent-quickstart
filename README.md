@@ -2,6 +2,8 @@
 
 Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-agent auth on Red Hat OpenShift AI.
 
+[![CI](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml/badge.svg)](https://github.com/jkershawrh/multi-agent-quickstart/actions/workflows/ci.yaml)
+
 ## Table of Contents
 
 - [Detailed description](#detailed-description)
@@ -76,6 +78,8 @@ By the end of this quickstart, you will have:
 - OpenTelemetry tracing across the workflow for observability
 - Bearer token authentication between the orchestrator and agents
 - A Gradio UI for interactive exploration (requires Python 3.10+)
+
+![Multi-agent quickstart Gradio UI showing the workflow tab with the query input, workflow type selector, run button, and example queries](docs/images/screenshot.png)
 - Understanding of how to customize the system for your own domain and deploy to OpenShift
 
 #### Key agentic AI patterns you'll learn

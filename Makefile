@@ -58,6 +58,9 @@ test-benchmarks: ## Stage 4 — Performance benchmarks against rubric
 test-publication: ## Stage 5 — README and repo structure validation
 	$(PYTEST) tests/publication/ -v --tb=short
 
+audit-claims: ## List claims in the registry that are not verified
+	@$(PYTHON) -c "import yaml,sys; claims=yaml.safe_load(open('tests/claim_registry.yaml'))['claims']; unverified=[c for c in claims if not c.get('verified')]; [print(f\"UNVERIFIED: {c['id']}: {c['value']}\") for c in unverified]; print(f'{len(claims)} claims, {len(unverified)} unverified'); sys.exit(1 if unverified else 0)"
+
 # ── Aggregates ────────────────────────────────────────────────────────
 test-all: ## Run all stages sequentially (gated)
 	@echo "╔══════════════════════════════════════════╗"
