@@ -236,7 +236,7 @@ def main():
         except Exception:
             pass
         os.close(fd)
-    except PermissionError as e:
+    except PermissionError:
         record("mknod:", "EPERM -- container lacks CAP_MKNOD")
     except OSError as e:
         record("tdx-guest device:", type(e).__name__, str(e)[:120])
