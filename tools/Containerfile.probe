@@ -1,0 +1,5 @@
+# TDX guest attestation probe image -- builds on the sandbox profile so
+# it fits the CDH guest image store.
+FROM ghcr.io/jkershawrh/multi-agent-quickstart:sandbox-micro
+COPY tdx_probe.py /opt/app-root/src/tdx_probe.py
+CMD ["python3.11", "tdx_probe.py"]

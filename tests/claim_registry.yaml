@@ -38,6 +38,16 @@ claims:
     verified_date: "2026-08-28"
     notes: "Observed warm latencies: 2.3s lightweight, 7.6s auto-routed, 10.2s comprehensive MCP; first lightweight request was 21.8s. Runtime: registry.redhat.io/rhaii/vllm-cpu-rhel9, eager mode, 32 OpenMP threads. No concurrency or capacity claim."
 
+  - id: tdx-in-guest-attestation
+    value: "Agent inside the TDX confidential VM minted a hardware-signed, nonce-bound TDREPORT via TDX_CMD_GET_REPORT0"
+    file: tools/tdx_probe.py
+    line: 1
+    source: "Live oberon kata-cc run, Dec 9 2026: guest cpu flag tdx_guest; ioctl 0xc4405401 SUCCESS; nonce found embedded in the TDREPORT; sha256 4fc1a421e9af5d6d4464cf96244a5a027c17e54de11c1acb35e39502f0a12a9b"
+    source_url: ""
+    verified: true
+    verified_date: "2026-12-09"
+    notes: "Quote exchange with the platform QGS (intel-dcap-operator tdx-qgs pod) is deployment-specific plumbing and is deliberately not claimed; TDREPORT nonce binding proves the hardware attestation primitive."
+
   - id: red-hat-cpu-runtime-target
     value: "Red Hat AI Inference Server CPU is the supported OpenShift runtime target"
     file: README.md

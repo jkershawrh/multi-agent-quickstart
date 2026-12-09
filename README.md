@@ -632,6 +632,8 @@ EOF
 
 **Validated on OpenShift 4.22 / Xeon 6767P (Granite Rapids) with the TDX feature gate:** the agent pod ran in a `kata-cc` confidential VM (`confidential-guest-support=tdx`, `OVMF.inteltdx.fd` firmware, quote-generation socket wired for remote attestation), served its agent card and completed A2A `tasks/send` from inside the TD, and host-side `oc exec` into the pod was blocked by policy -- the host cannot introspect the guest. Two operational constraints discovered during validation: the CDH guest image store cannot unpack the full quickstart image (use `src/Containerfile.sandbox`, ~223 MB on the minimal base), and the guest pulls images itself, so the image must come from a registry the guest trusts (not the cluster-internal registry).
 
+**In-TD attestation evidence (measured):** `tools/tdx_probe.py` runs inside the TD and mints a hardware TDREPORT through the kernel TDX guest driver (`TDX_CMD_GET_REPORT0` on `/dev/tdx-guest`, device minor from `/proc/misc`). The guest CPU advertises the `tdx_guest` flag, and the returned TDREPORT is MAC-signed by the TDX module with the caller's 64-byte nonce embedded -- confirmed nonce-in-report, sha256 `4fc1a421e9af5d6d4464cf96244a5a027c17e54de11c1acb35e39502f0a12a9b`. Because the TD blocks host exec *and* log streaming, the probe exfiltrates its findings over the pod network -- itself proof that the TD's only interfaces are the ones the host granted it. Converting the TDREPORT into a platform-signed quote requires the Quote Generation Service: one runs on the validated host (Intel `intel-dcap-operator` with a `tdx-qgs` pod and `pck-certs-watcher`), and the quote exchange is platform plumbing specific to that operator's proxy protocol -- deployment-specific, and beyond what this quickstart claims. Verifying the quote against expected measurements (PCCS/DCAP appraisal) is likewise a deployment policy step.
+
 ### Step 5: Experiment with models
 
 The quickstart supports any OpenAI-compatible model endpoint:
@@ -778,6 +780,9 @@ AGENT_CONFIGS = {
 │       ├── orchestrator.yaml
 │       ├── agent.yaml
 │       └── mcp.yaml
+├── tools/                    # Validation tooling
+│   ├── tdx_probe.py          # In-TD TDX attestation probe (TDREPORT + nonce)
+│   └── Containerfile.probe   # Probe image build (on the sandbox profile)
 ├── docs/images/              # Architecture diagrams
 ├── src/                      # Application source code
 │   ├── orchestrator.py       # Orchestrator with semantic routing + OTel tracing
