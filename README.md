@@ -155,7 +155,14 @@ The workflow was functionally validated on an Intel Xeon OpenShift 4.22 cluster 
 - Three-agent workflow with MCP enrichment: 10.2 seconds
 - A2A discovery, role-specific outputs, response fields, AI disclaimer, MCP enrichment, and prompt-injection blocking: passed
 
+Re-validated on a single-node 256-core Xeon (OpenShift 4.22, chart 0.2.0, one vLLM runtime with the tuning below): lightweight 2.4 s, three-agent comprehensive 8.8--10.0 s, classification 0.15--0.5 s, and ~20 tokens/s warm generation after NUMA pinning.
+
 These measurements establish that the framework completes in adequate time for an interactive CPU lab on the tested cluster. They are observations, not portable performance guarantees. The validated runtime was `registry.redhat.io/rhaii/vllm-cpu-rhel9` with eager execution, a 4,096-token context, string chat-template content, 32 OpenMP threads, and an 8 GiB CPU KV-cache budget. Do not overlap multiple runtimes on the same bound CPU cores; that reduced longer-prompt generation below 0.5 tokens per second during testing.
+
+Two CPU-deployment pitfalls are handled by the chart's `model.vllm` values and are worth understanding:
+
+- **KV-cache sizing:** without `VLLM_CPU_KVCACHE_SPACE` (default 8 GiB here), vLLM sizes its KV cache from *host* RAM and gets OOMKilled under the container memory limit on large-memory nodes.
+- **NUMA locality:** Kubernetes does not pin pod CPUs. vLLM binds its memory to NUMA node 0, so on multi-socket nodes its threads can be scheduled onto remote NUMA nodes and generation collapses to ~0.1 tokens/s. On multi-socket Xeon hosts, set `model.vllm.ompThreadsBind` to a node-0 core range (for example `0-31` for 32 threads -- `lscpu` inside the predictor shows the node-0 CPU list). This took the validated cluster from 0.1 to ~20 tokens/s.
 
 ## Requirements
 
@@ -427,6 +434,8 @@ helm upgrade multi-agent-quickstart chart/ --reuse-values \
   --set model.simpleStorageUri="hf://Qwen/Qwen2.5-0.5B-Instruct" \
   --set model.complexModel="Qwen/Qwen2.5-1.5B-Instruct" \
   --set model.complexStorageUri="hf://Qwen/Qwen2.5-1.5B-Instruct"
+
+> **Model serving defaults (chart 0.2.0+):** when `simpleModel` and `complexModel` are identical, the chart deploys **one** vLLM runtime (named `<release>-model`) and wires both tiers to it -- two identical CPU runtimes on the same cores thrash generation. Model services are named so the KServe predictor hostname (`<name>-predictor-<namespace>`) stays within the 63-character DNS limit; use `model.nameOverride` if your release or namespace names are longer. Agents request `model.complexModel` by default (`model.name` overrides), predictor endpoints use the container port 8080 (KServe RawDeployment services are headless and do not translate ports), and the orchestrator route ships a 120s `haproxy.router.timeout` (`orchestrator.routeTimeout`) because CPU workflows exceed the 30s default. The vLLM CPU profile (KV cache, context length, eager mode, OMP threads, NUMA pinning) is configurable under `model.vllm` -- see [Sequential CPU validation](#sequential-cpu-validation) for why `ompThreadsBind` matters on multi-socket hosts.
 
 # Or with an external model endpoint
 helm upgrade multi-agent-quickstart chart/ --reuse-values \
