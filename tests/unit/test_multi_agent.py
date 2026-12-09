@@ -798,6 +798,46 @@ class TestAgentAuth:
         finally:
             auth.AGENT_AUTH_TOKEN = original_token
 
+    def test_auth_keeps_probe_paths_open(self):
+        """With auth enabled, Kubernetes probe paths stay unauthenticated.
+
+        /health and /ready are used by liveness and readiness probes,
+        which send no Authorization header. If they require the token,
+        every rollout with auth enabled wedges at 0/1 Ready forever.
+        """
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient as _TC
+
+        probe_app = FastAPI()
+        probe_app.add_middleware(auth.TokenAuthMiddleware)
+
+        @probe_app.get("/health")
+        async def _h():
+            return {"status": "healthy"}
+
+        @probe_app.get("/ready")
+        async def _r():
+            return {"status": "ready"}
+
+        original_token = auth.AGENT_AUTH_TOKEN
+        auth.AGENT_AUTH_TOKEN = "secret-token"
+        try:
+            client = _TC(probe_app)
+            for path in ("/health", "/ready"):
+                resp = client.get(path)
+                assert resp.status_code == 200, (
+                    f"{path} returned {resp.status_code} with auth enabled -- "
+                    "probe paths must stay open"
+                )
+            # and protected paths still require the token
+            @probe_app.post("/a2a")
+            async def _a():
+                return {}
+
+            assert client.post("/a2a").status_code == 401
+        finally:
+            auth.AGENT_AUTH_TOKEN = original_token
+
     def test_auth_accepts_valid_token(self, research_client):
         """With auth enabled, valid token passes through."""
         original_token = auth.AGENT_AUTH_TOKEN

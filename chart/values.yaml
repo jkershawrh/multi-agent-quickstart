@@ -13,13 +13,40 @@
 model:
   deploy: false
   endpoint: ""
-  name: "Qwen/Qwen2.5-1.5B-Instruct"
+  # Optional short prefix for the vLLM ServingRuntime/InferenceService
+  # names (default: the release name). KServe RawDeployment builds the
+  # predictor hostname as <name>-predictor-<namespace>, capped at 63
+  # characters by DNS; the chart truncates the name to 30, which fits a
+  # 22-character namespace such as multi-agent-quickstart. Use this
+  # override when your release or namespace names are longer.
+  nameOverride: ""
+  # Default model name agents request. Empty means "use model.complexModel",
+  # so agents always request a model the in-cluster vLLM actually serves.
+  # Set explicitly when pointing model.endpoint at an external service.
+  name: ""
   simpleModel: "Qwen/Qwen2.5-0.5B-Instruct"
   complexModel: "Qwen/Qwen2.5-1.5B-Instruct"
   # KServe downloads these Hugging Face repositories into /mnt/models.
   simpleStorageUri: "hf://Qwen/Qwen2.5-0.5B-Instruct"
   complexStorageUri: "hf://Qwen/Qwen2.5-1.5B-Instruct"
   image: registry.redhat.io/rhaii/vllm-cpu-rhel9@sha256:dd104214095322ca92fb71149ae2bea8cfff54d6d261079740f673a840ed0795
+  # vLLM CPU tuning (the README's validated profile). VLLM_CPU_KVCACHE_SPACE
+  # is critical: when unset, vLLM sizes its KV cache from host RAM and gets
+  # OOMKilled under the container memory limit on shared nodes.
+  vllm:
+    kvCacheSpaceGb: "8"
+    maxModelLen: "4096"
+    enforceEager: true
+    ompThreads: "32"
+    # Pin the OMP threads to specific cores (e.g. "0-31"). vLLM binds its
+    # memory to NUMA node 0 but Kubernetes does not pin pod CPUs, so on
+    # multi-socket nodes the threads can land on remote NUMA nodes and
+    # generation collapses below 0.5 tokens/s. Bind to node-0 cores to
+    # restore memory locality. Empty = vLLM default (no pinning).
+    ompThreadsBind: ""
+    # Cores reserved for non-OMP vLLM processes (frontend, etc.).
+    reservedCpus: ""
+    extraArgs: []
   resources:
     requests:
       cpu: "4"
@@ -33,6 +60,10 @@ orchestrator:
   replicas: 1
   image: quay.io/rh-ai-quickstart/multi-agent-quickstart:latest
   port: 8000
+  # HAProxy route timeout. CPU inference workflows (several agents, one
+  # LLM call each) routinely exceed the 30s default; 120s covers the
+  # validated granite-2b CPU profile including first-request warmup.
+  routeTimeout: "120s"
   # Retry missing A2A agent registrations throughout the pod lifetime.
   discoveryInterval: 10
   resources:

@@ -36,17 +36,17 @@ spec:
               value: {{ .Values.orchestrator.discoveryInterval | quote }}
             {{- if .Values.model.deploy }}
             - name: MODEL_ENDPOINT
-              value: "http://{{ .Release.Name }}-vllm-complex-predictor:80/v1"
+              value: "http://{{ include "multi-agent-quickstart.vllmName" (dict "Values" .Values "Release" .Release "tier" "complex") }}-predictor:8080/v1"
             - name: MODEL_ENDPOINT_SIMPLE
-              value: "http://{{ .Release.Name }}-vllm-simple-predictor:80/v1"
+              value: "http://{{ include "multi-agent-quickstart.vllmName" (dict "Values" .Values "Release" .Release "tier" "simple") }}-predictor:8080/v1"
             - name: MODEL_ENDPOINT_COMPLEX
-              value: "http://{{ .Release.Name }}-vllm-complex-predictor:80/v1"
+              value: "http://{{ include "multi-agent-quickstart.vllmName" (dict "Values" .Values "Release" .Release "tier" "complex") }}-predictor:8080/v1"
             {{- else if .Values.model.endpoint }}
             - name: MODEL_ENDPOINT
               value: {{ .Values.model.endpoint | quote }}
             {{- end }}
             - name: MODEL_NAME
-              value: {{ .Values.model.name | quote }}
+              value: {{ .Values.model.name | default .Values.model.complexModel | quote }}
             - name: MODEL_SIMPLE
               value: {{ .Values.model.simpleModel | quote }}
             - name: MODEL_COMPLEX
@@ -96,6 +96,11 @@ apiVersion: route.openshift.io/v1
 kind: Route
 metadata:
   name: {{ .Release.Name }}
+  annotations:
+    # CPU inference workflows routinely exceed the 30s route default.
+    {{- if .Values.orchestrator.routeTimeout }}
+    haproxy.router.timeout: {{ .Values.orchestrator.routeTimeout | quote }}
+    {{- end }}
 spec:
   to:
     kind: Service

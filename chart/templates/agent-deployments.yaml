@@ -44,13 +44,13 @@ spec:
               value: "64"
             {{- if $.Values.model.deploy }}
             - name: MODEL_ENDPOINT
-              value: "http://{{ $.Release.Name }}-vllm-complex-predictor:80/v1"
+              value: "http://{{ include "multi-agent-quickstart.vllmName" (dict "Values" $.Values "Release" $.Release "tier" "complex") }}-predictor:8080/v1"
             {{- else if $.Values.model.endpoint }}
             - name: MODEL_ENDPOINT
               value: {{ $.Values.model.endpoint | quote }}
             {{- end }}
             - name: MODEL_NAME
-              value: {{ $.Values.model.name | quote }}
+              value: {{ $.Values.model.name | default $.Values.model.complexModel | quote }}
             {{- if $.Values.mcpServer.enabled }}
             - name: MCP_SERVER_URL
               value: "http://{{ $.Release.Name }}-mcp-server:{{ $.Values.mcpServer.port }}"

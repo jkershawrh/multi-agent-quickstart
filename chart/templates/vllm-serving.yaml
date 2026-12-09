@@ -1,8 +1,11 @@
 {{- if .Values.model.deploy }}
+{{- $collapsed := eq .Values.model.simpleModel .Values.model.complexModel }}
 {{- $models := list
   (dict "tier" "simple" "name" .Values.model.simpleModel "storageUri" .Values.model.simpleStorageUri)
-  (dict "tier" "complex" "name" .Values.model.complexModel "storageUri" .Values.model.complexStorageUri)
 }}
+{{- if not $collapsed }}
+{{- $models = append $models (dict "tier" "complex" "name" .Values.model.complexModel "storageUri" .Values.model.complexStorageUri) }}
+{{- end }}
 {{- range $index, $model := $models }}
 {{- if $index }}
 ---
@@ -10,7 +13,7 @@
 apiVersion: serving.kserve.io/v1alpha1
 kind: ServingRuntime
 metadata:
-  name: {{ $.Release.Name }}-vllm-{{ $model.tier }}
+  name: {{ include "multi-agent-quickstart.vllmName" (dict "Values" $.Values "Release" $.Release "tier" $model.tier) }}
   labels:
     app.kubernetes.io/component: model-serving
     app.kubernetes.io/part-of: {{ $.Release.Name }}
@@ -28,6 +31,26 @@ spec:
         - --model=/mnt/models
         - --served-model-name={{ $model.name }}
         - --port=8080
+        - --max-model-len={{ $.Values.model.vllm.maxModelLen }}
+        {{- if $.Values.model.vllm.enforceEager }}
+        - --enforce-eager
+        {{- end }}
+        {{- range $.Values.model.vllm.extraArgs }}
+        - {{ . | quote }}
+        {{- end }}
+      env:
+        - name: VLLM_CPU_KVCACHE_SPACE
+          value: {{ $.Values.model.vllm.kvCacheSpaceGb | quote }}
+        - name: OMP_NUM_THREADS
+          value: {{ $.Values.model.vllm.ompThreads | quote }}
+        {{- if $.Values.model.vllm.ompThreadsBind }}
+        - name: VLLM_CPU_OMP_THREADS_BIND
+          value: {{ $.Values.model.vllm.ompThreadsBind | quote }}
+        {{- end }}
+        {{- if $.Values.model.vllm.reservedCpus }}
+        - name: VLLM_CPU_NUM_OF_RESERVED_CPU
+          value: {{ $.Values.model.vllm.reservedCpus | quote }}
+        {{- end }}
       ports:
         - name: http1
           containerPort: 8080
@@ -38,7 +61,7 @@ spec:
 apiVersion: serving.kserve.io/v1beta1
 kind: InferenceService
 metadata:
-  name: {{ $.Release.Name }}-vllm-{{ $model.tier }}
+  name: {{ include "multi-agent-quickstart.vllmName" (dict "Values" $.Values "Release" $.Release "tier" $model.tier) }}
   labels:
     app.kubernetes.io/component: model-serving
     app.kubernetes.io/part-of: {{ $.Release.Name }}
@@ -49,7 +72,7 @@ spec:
     model:
       modelFormat:
         name: vLLM
-      runtime: {{ $.Release.Name }}-vllm-{{ $model.tier }}
+      runtime: {{ include "multi-agent-quickstart.vllmName" (dict "Values" $.Values "Release" $.Release "tier" $model.tier) }}
       storageUri: {{ $model.storageUri | quote }}
       resources:
         {{- toYaml $.Values.model.resources | nindent 8 }}
