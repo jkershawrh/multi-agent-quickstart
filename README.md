@@ -797,7 +797,7 @@ AGENT_CONFIGS = {
 │   ├── Containerfile         # Container image definition
 │   ├── Containerfile.sandbox # Slim image for Kata/TDX confidential VMs
 │   └── requirements.txt      # Python dependencies
-├── tests/                    # CDD -> TDD -> EDD validation (88 tests)
+├── tests/                    # CDD -> TDD -> EDD validation (90 tests)
 ├── docker-compose.yml        # Local dev stack
 ├── demo.sh                   # One-command launcher
 ├── Makefile                  # Test targets: make test-all
