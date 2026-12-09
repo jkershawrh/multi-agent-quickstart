@@ -689,7 +689,7 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 | **Tool governance** | Direct MCP calls; bearer token protects A2A only | MCP Gateway (Envoy + Kuadrant/Authorino) | Not implemented |
 | **Workload identity** | Shared bearer token + dedicated service accounts | SPIFFE/SPIRE JWT-SVID with short-lived token exchange | Not implemented |
 | **Inference guardrails** | PII + content + injection screening | TrustyAI Guardrails Orchestrator | Stub |
-| **Tracing** | OpenTelemetry spans | MLflow Tracing + OTel | OTel implemented; MLflow not implemented |
+| **Tracing** | OTel spans (TempoStack-validated) + MLflow audit-trail runs (MLflow 2.21.3-validated) | MLflow 3.x tracing UI + MLflow audit trail | OTel + MLflow audit trail implemented and validated; MLflow 3.x tracing UI is the upgrade path |
 | **Agent lifecycle** | Helm chart; example Kagenti manifests | GitOps / lifecycle operator | Helm implemented; operator integration is exploratory |
 | **Model serving** | Ollama for local learning; OpenAI-compatible endpoint on OpenShift | Red Hat AI Inference Server | OpenShift target documented |
 

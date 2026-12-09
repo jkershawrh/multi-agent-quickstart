@@ -48,6 +48,16 @@ claims:
     verified_date: "2026-12-09"
     notes: "Quote exchange with the platform QGS (intel-dcap-operator tdx-qgs pod) is deployment-specific plumbing and is deliberately not claimed; TDREPORT nonce binding proves the hardware attestation primitive."
 
+  - id: mlflow-audit-trail
+    value: "Each workflow creates a queryable MLflow run with query, routing decision, model, and per-step latency"
+    file: src/orchestrator.py
+    line: 88
+    source: "Live oberon run, Dec 9 2026: in-namespace MLflow v2.21.3 (SQLite on PVC), comprehensive workflow produced run be083ca8c4a14 with 4 params, 4 metrics, 3 tags -- status FINISHED, queryable via /api/2.0/mlflow/runs/search"
+    source_url: ""
+    verified: true
+    verified_date: "2026-12-09"
+    notes: "Audit-trail runs are logged in a daemon thread so they never block the API response. OTel spans (TempoStack-validated) provide operational observability; MLflow runs provide the 'what did the agent decide' record the blueprint's audit-trail row calls for. MLflow 3.x tracing UI is the documented upgrade path."
+
   - id: otlp-collector-tracing
     value: "Full workflow/classify/agent_call span tree stored in and queryable from a real TempoStack"
     file: src/orchestrator.py
