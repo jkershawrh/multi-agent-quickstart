@@ -48,6 +48,16 @@ claims:
     verified_date: "2026-12-09"
     notes: "Quote exchange with the platform QGS (intel-dcap-operator tdx-qgs pod) is deployment-specific plumbing and is deliberately not claimed; TDREPORT nonce binding proves the hardware attestation primitive."
 
+  - id: otlp-collector-tracing
+    value: "Workflow/classify/agent_call spans flow via OTLP to a live OpenTelemetry Collector on OpenShift"
+    file: src/orchestrator.py
+    line: 36
+    source: "Live oberon run, Dec 9 2026: OpenTelemetryCollector (operator v1alpha1, deployment mode) received the workflow root span with workflow.type_requested/type_resolved attributes and the classify/agent_call children; zero exporter errors across comprehensive workflows"
+    source_url: ""
+    verified: true
+    verified_date: "2026-12-09"
+    notes: "The lab TempoStack's gateway requires Observatorium-style tenant registration (platform-team last hop); the collector validation covers the quickstart's full export path -- endpoint, headers, transport, netpol."
+
   - id: red-hat-cpu-runtime-target
     value: "Red Hat AI Inference Server CPU is the supported OpenShift runtime target"
     file: README.md
