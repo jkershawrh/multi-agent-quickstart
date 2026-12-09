@@ -715,6 +715,8 @@ Three files define the domain:
 
 Everything else -- the orchestrator, semantic router, auth middleware, guardrails, Gradio UI, test framework, and Helm templates -- works for any domain without modification.
 
+**Worked mappings for six industry verticals** -- healthcare, banking, telecommunications, manufacturing, government, and retail -- with agent personas, MCP tool sketches, compliance/platform notes, and a feature-priority matrix per vertical: see [Applying the quickstart across industry verticals](docs/industry-verticals.md).
+
 **Example: building a support ticket system.**
 
 ```python
@@ -784,6 +786,7 @@ AGENT_CONFIGS = {
 │   ├── tdx_probe.py          # In-TD TDX attestation probe (TDREPORT + nonce)
 │   └── Containerfile.probe   # Probe image build (on the sandbox profile)
 ├── docs/images/              # Architecture diagrams
+├── docs/industry-verticals.md # Per-industry customization mappings (healthcare, banking, telco, manufacturing, government, retail)
 ├── src/                      # Application source code
 │   ├── orchestrator.py       # Orchestrator with semantic routing + OTel tracing
 │   ├── agent.py              # A2A agent with MCP + guardrails (customize this)
