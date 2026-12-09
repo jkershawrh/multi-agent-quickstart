@@ -568,6 +568,8 @@ helm upgrade multi-agent-quickstart chart/ \
 ```
 
 Each workflow creates a root `workflow` span with child spans for:
+
+> **Validated tracing (OpenShift 4.22 + OpenTelemetry Operator):** deployed an in-namespace `OpenTelemetryCollector` (mode: deployment, OTLP receiver, debug exporter) and pointed `observability.otlpEndpoint` at it with `observability.otlpProtocol=http`; the collector received the `workflow` root span with `workflow.type_requested`/`type_resolved` attributes plus the `classify` and `agent_call` children -- zero export errors across comprehensive workflows. Managed in-namespace TempoStacks add two wrinkles found during validation: the TempoStack namespace's per-component NetworkPolicies require an additive allow for your namespace, and this lab's gateway front-end is an Observatorium-style tenancy layer that requires tenant registration before apps may push to the supported ingestion route -- infrastructure to arrange with the platform team, at which point changing `otlpEndpoint` (and, for direct distributor ingestion, `otlpHeaders` with the x-scope-orgid tenancy header) completes the last hop.
 - `classify` -- semantic routing classification (mode, result, latency)
 - `agent_call` -- each agent delegation (agent name, action, latency)
 
@@ -800,7 +802,7 @@ AGENT_CONFIGS = {
 │   ├── Containerfile         # Container image definition
 │   ├── Containerfile.sandbox # Slim image for Kata/TDX confidential VMs
 │   └── requirements.txt      # Python dependencies
-├── tests/                    # CDD -> TDD -> EDD validation (90 tests)
+├── tests/                    # CDD -> TDD -> EDD validation (92 tests)
 ├── docker-compose.yml        # Local dev stack
 ├── demo.sh                   # One-command launcher
 ├── Makefile                  # Test targets: make test-all

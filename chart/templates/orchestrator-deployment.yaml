@@ -55,6 +55,14 @@ spec:
             - name: OTEL_EXPORTER_OTLP_ENDPOINT
               value: {{ .Values.observability.otlpEndpoint | quote }}
             {{- end }}
+            {{- if and .Values.observability.otlpEndpoint .Values.observability.otlpHeaders }}
+            - name: OTEL_EXPORTER_OTLP_TRACES_HEADERS
+              value: {{ .Values.observability.otlpHeaders | quote }}
+            {{- end }}
+            {{- if and .Values.observability.otlpEndpoint .Values.observability.otlpProtocol }}
+            - name: OTEL_EXPORTER_OTLP_PROTOCOL
+              value: {{ .Values.observability.otlpProtocol | quote }}
+            {{- end }}
             {{- if .Values.semanticRouter.enabled }}
             - name: SEMANTIC_ROUTER_ENDPOINT
               value: "{{ .Release.Name }}-semantic-router:{{ .Values.semanticRouter.grpcPort }}"

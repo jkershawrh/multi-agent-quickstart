@@ -32,6 +32,17 @@ try:
 except ImportError:
     GRPC_AVAILABLE = False
 
+def _parse_otlp_headers(raw):
+    """Parse OTEL_EXPORTER_OTLP_TRACES_HEADERS style "k1=v1,k2=v2" into a dict.
+
+    Empty/None returns None (no headers). Malformed entries are skipped.
+    """
+    if not raw:
+        return None
+    pairs = [p.split("=", 1) for p in raw.split(",") if "=" in p]
+    return {k.strip(): v.strip() for k, v in pairs} if pairs else None
+
+
 try:
     from opentelemetry import trace
     from opentelemetry.sdk.trace import TracerProvider
@@ -40,12 +51,32 @@ try:
         ConsoleSpanExporter,
     )
     _otel_endpoint = os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+    # Optional OTLP headers ("k1=v1,k2=v2"), e.g. multi-tenant Tempo
+    # tenancy: x-scope-orgid=<tenant id>. Parsed per the OTEL_EXPORTER_OTLP_HEADERS
+    # convention so standard tooling keeps working.
+    _otel_headers_raw = os.environ.get("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "")
+    # Optional explicit protocol override: "grpc" (default) or "http".
+    _otel_protocol = os.environ.get("OTEL_EXPORTER_OTLP_PROTOCOL", "grpc").lower()
     _provider = TracerProvider()
     if _otel_endpoint:
         from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import (
             OTLPSpanExporter,
         )
-        _provider.add_span_processor(SimpleSpanProcessor(OTLPSpanExporter(endpoint=_otel_endpoint)))
+        _exporter_kwargs = {"endpoint": _otel_endpoint}
+        _parsed_headers = _parse_otlp_headers(_otel_headers_raw)
+        if _parsed_headers:
+            _exporter_kwargs["headers"] = _parsed_headers
+        # Transport follows the endpoint: HTTP collector endpoints (Tempo
+        # distributors commonly expose OTLP/HTTP on 4318; gRPC on 4317 is
+        # often TLS-only in managed TempoStacks) use the HTTP exporter.
+        if ":4318/" in _otel_endpoint or _otel_protocol == "http":
+            from opentelemetry.exporter.otlp.proto.http.trace_exporter import (
+                OTLPSpanExporter as OTLPHTTPSpanExporter,
+            )
+            _exporter = OTLPHTTPSpanExporter(**_exporter_kwargs)
+        else:
+            _exporter = OTLPSpanExporter(**_exporter_kwargs)
+        _provider.add_span_processor(SimpleSpanProcessor(_exporter))
     else:
         _provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter()))
     trace.set_tracer_provider(_provider)

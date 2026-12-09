@@ -81,7 +81,18 @@ orchestrator:
 
 observability:
   # Optional OTLP/gRPC collector endpoint, for example http://jaeger-collector:4317
+  # or a TempoStack distributor:
+  # http://tempo-<stack>-distributor.<ns>.svc.cluster.local:4317
   otlpEndpoint: ""
+  # Optional headers for the OTLP exporter ("k1=v1,k2=v2"). Multi-tenant
+  # Tempo (openshift mode) requires tenancy routing, for example
+  # "x-scope-orgid=<tenant-id>". The TempoStack namespace usually also
+  # restricts ingress with NetworkPolicies -- allow your namespace.
+  otlpHeaders: ""
+  # OTLP transport: "grpc" (default, endpoint :4317) or "http" (endpoint
+  # :4318 with an OTLP/HTTP path such as http://host:4318/v1/traces --
+  # managed TempoStacks commonly serve gRPC TLS-only).
+  otlpProtocol: ""
 
 # Agent configurations -- each runs on a dedicated Intel Xeon core
 agents:

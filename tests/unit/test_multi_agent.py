@@ -650,6 +650,49 @@ class TestSemanticRouting:
         finally:
             orchestrator.MODEL_ENDPOINT = original
 
+    def test_orchestrator_imports_with_otlp_endpoint_env(self):
+        """Module import must succeed with OTEL_EXPORTER_OTLP_ENDPOINT set.
+
+        The OTel exporter is wired at import time; a definition-order bug
+        (helper defined below the import-time block) crashes the module
+        only when the endpoint env is present -- invisible to tests that
+        never set it. Import fresh in a subprocess with the env set.
+        """
+        import subprocess
+        import sys as _sys
+
+        code = (
+            "import sys; sys.path.insert(0, 'src'); "
+            "import orchestrator; "
+            "assert orchestrator._parse_otlp_headers('x-scope-orgid=t') == "
+            "{'x-scope-orgid': 't'}"
+        )
+        r = subprocess.run(
+            [_sys.executable, "-c", code],
+            env={
+                "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:14317",
+                "OTEL_EXPORTER_OTLP_TRACES_HEADERS": "x-scope-orgid=t",
+                "PATH": "/usr/bin:/bin",
+            },
+            capture_output=True, text=True, timeout=60,
+        )
+        assert r.returncode == 0, (
+            f"import with OTLP env failed:\n{r.stderr[-500:]}"
+        )
+
+    def test_otlp_headers_parsing(self):
+        """OTLP exporter headers parse per the OTEL_EXPORTER_OTLP_HEADERS convention.
+
+        Multi-tenant Tempo (openshift mode) rejects traces without the
+        x-scope-orgid tenancy header; the orchestrator must be able to
+        pass it via OTEL_EXPORTER_OTLP_TRACES_HEADERS.
+        """
+        assert orchestrator._parse_otlp_headers(None) is None
+        assert orchestrator._parse_otlp_headers("") is None
+        assert orchestrator._parse_otlp_headers("x-scope-orgid=abc") == {"x-scope-orgid": "abc"}
+        assert orchestrator._parse_otlp_headers("k1=v1,k2=v2") == {"k1": "v1", "k2": "v2"}
+        assert orchestrator._parse_otlp_headers("bad,k= v ,x=y=z") == {"k": "v", "x": "y=z"}
+
     def test_llm_fallback_classifier_not_simple_tier(self):
         """Fallback classifier must not default to the simple tier.
 
