@@ -702,7 +702,7 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 | **Sandbox runtime** | SecurityContext (runAsNonRoot, drop ALL); validated OpenShift Sandbox Containers with Intel TDX | OpenShift Sandbox Containers (Kata); Intel TDX confidential VMs | **TDX-validated**: agent ran in a `kata-cc` TDX confidential VM, A2A served from inside it, host-side exec blocked by policy |
 | **Harness** | Custom FastAPI loop | OpenClaw / LangGraph / custom | Implemented |
 | **Semantic routing (Tier 2)** | llm-d-sc + LLM fallback | vLLM Semantic Router / llm-d-sc | Implemented |
-| **Inference routing (Tier 3)** | Single model endpoint | llm-d Router / EPP | Not implemented |
+| **Inference routing (Tier 3)** | Configurable: MODEL_ENDPOINT_SIMPLE/COMPLEX route to any OpenAI-compatible endpoint (including an external llm-d Router / EPP); single-model direct path is the validated default | llm-d Router / EPP | Integration point shipped; llm-d deployment is an external platform dependency |
 | **MCP tool calling** | MCP JSON-RPC tools | MCP (Agentic AI Foundation) | Implemented |
 | **Tool governance** | Bearer-token auth on MCP tool calls; Kuadrant AuthPolicy manifests shipped (`deploy/kuadrant/`) | MCP Gateway (Envoy + Kuadrant/Authorino) | Auth middleware shipped; Kuadrant manifests ready (Kuadrant running on the validated cluster) |
 | **Workload identity** | Shared bearer token + dedicated service accounts | SPIFFE/SPIRE JWT-SVID with short-lived token exchange | Shared token (documented as the kagenti-operator AuthBridge upgrade path) |
