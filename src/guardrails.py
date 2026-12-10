@@ -92,7 +92,33 @@ def _detect_harmful(text: str) -> List[dict]:
 
 
 def screen_text(text: str, direction: str) -> dict:
-    """Screen text and return screening result."""
+    """Screen text and return screening result.
+
+    Backend selection via GUARDRAILS_BACKEND:
+    - "regex" (default): the built-in regex stub -- educational,
+      no external dependencies, catches common PII/injection patterns.
+    - "trustyai": calls the TrustyAI Guardrails Orchestrator REST API
+      (GUARDRAILS_TRUSTYAI_URL) for ML-based content screening,
+      bias detection, and compliance checks. Deploy TrustyAI via
+      OpenShift AI or the TrustyAI operator; falls back to the regex
+      stub if TrustyAI is unreachable.
+    """
+    backend = os.environ.get("GUARDRAILS_BACKEND", "regex").lower()
+    trustyai_url = os.environ.get("GUARDRAILS_TRUSTYAI_URL", "")
+    if backend == "trustyai" and trustyai_url:
+        try:
+            import httpx
+            resp = httpx.post(
+                f"{trustyai_url}/v1/guardrail/screen",
+                json={"text": text, "direction": direction},
+                timeout=5.0,
+            )
+            resp.raise_for_status()
+            return resp.json()
+        except Exception:
+            logger.warning("TrustyAI guardrails unavailable, falling back to regex")
+
+    # Regex stub (default, also the fallback for TrustyAI)
     flags = []
     flags.extend(_detect_pii(text))
     flags.extend(_detect_harmful(text))

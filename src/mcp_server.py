@@ -18,6 +18,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from typing import Optional
 
+from auth import TokenAuthMiddleware
+
 logging.basicConfig(level=os.environ.get("LOG_LEVEL", "INFO"))
 logger = logging.getLogger("mcp-server")
 
@@ -254,9 +256,10 @@ class McpRequest(BaseModel):
 
 app = FastAPI(
     title="MCP Tool Server",
-    description="Domain-agnostic tools for multi-agent workflows (MCP protocol).",
+    description="Domain-agnostic tools for multi-agent workflows (MCP protocol). Tool calls are bearer-token protected -- the tool boundary is governed, like the A2A task boundary.",
     version="1.0.0",
 )
+app.add_middleware(TokenAuthMiddleware)
 
 
 @app.get("/health")

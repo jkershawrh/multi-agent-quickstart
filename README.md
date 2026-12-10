@@ -4,6 +4,12 @@
 
 Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-agent auth on Red Hat OpenShift AI.
 
+## Watch the quickstart
+
+[![Watch the two-minute Red Hat × Intel Multi-Agent Quickstart video](docs/media/multi-agent-quickstart-poster.png)](docs/media/multi-agent-quickstart.mp4)
+
+[Watch the video (MP4)](docs/media/multi-agent-quickstart.mp4) · [English captions (WebVTT)](docs/media/multi-agent-quickstart.vtt)
+
 ## Governed incident-response pilot
 
 The Launchpad workshop keeps the certified three-agent baseline and adds an
@@ -91,11 +97,14 @@ By the end of this quickstart, you will have:
 - Semantic routing that classifies query complexity and selects both the right workflow depth and model tier
 - An MCP tool server with 3 working tools that agents call during task processing
 - A guardrails service that screens agent inputs and outputs for PII and harmful content
+- OpenTelemetry tracing (validatable against TempoStack) plus MLflow audit-trail runs (what did the agent decide, with per-step latencies)
 - OpenTelemetry tracing across the workflow for observability
 - Bearer token authentication between the orchestrator and agents
-- A Gradio UI for interactive exploration (requires Python 3.10+)
+- A Gradio UI for interactive exploration (requires Python 3.10+); on OpenShift AI, the ODS Dashboard is the production UI surface
 
 ![Multi-agent quickstart Gradio UI showing the workflow tab with the query input, workflow type selector, run button, and example queries](docs/images/screenshot.png)
+
+**Red Hat-branded local runtime:** Podman AI Lab (built into Podman Desktop) is the Red Hat-branded alternative to Ollama for Track 1. It provides an OpenAI-compatible endpoint plus a model catalog (Granite family included), so agents can point `MODEL_ENDPOINT` at the Podman AI Lab inference server instead of Ollama with no code changes.
 - Understanding of how to customize the system for your own domain and deploy to OpenShift
 
 #### Key agentic AI patterns you'll learn
@@ -196,7 +205,7 @@ Two CPU-deployment pitfalls are handled by the chart's `model.vllm` values and a
 
 ### Minimum software requirements
 
-- **Track 1 (local):** Python 3.9+, Ollama (optional -- demo mode works without it)
+- **Track 1 (local):** Python 3.9+, Ollama (optional -- demo mode works without it) or Podman AI Lab (the Red Hat-branded local AI runtime, built on Podman Desktop)
 - **Track 2 (OpenShift):** Red Hat OpenShift 4.22 and Red Hat OpenShift AI 3.latest, Helm 3.12+, matching `oc` CLI
 
 ### Required user permissions
@@ -412,7 +421,7 @@ Stop the stack with `Ctrl+C`.
 - Red Hat OpenShift 4.22 and Red Hat OpenShift AI 3.latest
 - Helm 3.12+
 - `oc` CLI 4.14+ logged into your cluster
-- A published application image accessible to the cluster. The example `quay.io/rh-ai-quickstart/...:latest` value is a placeholder until the project image is published; override all component image values when testing a fork.
+- A published application image accessible to the cluster. The chart defaults reference `ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest` (pushed but pending org-visibility for anonymous pulls -- use a pull secret or build from `src/Containerfile`); override all component image values when testing a fork.
 - Completed Track 1 (recommended, to understand the patterns)
 
 ### Step 1: Choose your model serving backend
@@ -570,13 +579,28 @@ oc apply -f deploy/kagenti/executor-agent.yaml
 
 > **Validated (OpenShift 4.22, agents-operator lineage):** with the Kagenti operator installed, `oc apply` of these manifests enrolled all four workloads (`AgentRuntime` Ready=True), the operator applied the `kagenti.io/type` labels (which a `ValidatingAdmissionPolicy` prevents setting by hand), the `protocol.kagenti.io/a2a` labels triggered automatic card discovery, and A2A `tasks/send` round-tripped through an enrolled agent with MCP enrichment via the enrolled tool workload. Note that the standalone `AgentCard` CR is deprecated in current operators -- `AgentRuntime.status.card` is the supported discovery surface, and both work with these manifests. Agent cards must use the object form of `provider` (`{"organization": ..., "url": ...}`); a plain string fails card parsing in the operator.
 
-### Step 2: Enable OpenTelemetry tracing
+### Step 2: Enable tracing and the MLflow audit trail
 
-The orchestrator instruments every workflow with OpenTelemetry spans. By default, traces go to the console log. To send them to Jaeger or Tempo:
+The orchestrator instruments every workflow two ways: **OpenTelemetry spans** (operational observability -- latency, bottlenecks, the span tree) and **MLflow runs** (the AI-specific audit trail -- what the agent decided, which model, per-step latency). By default, spans go to the console log and MLflow runs are disabled. To enable both:
 
 ```bash
+# OTel spans to a TempoStack or collector (the validated profile)
 # Local
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 ./demo.sh
+
+# OpenShift (add to Helm values)
+helm upgrade multi-agent-quickstart chart/ \
+  --set observability.otlpEndpoint=http://tempo-distributor:4318/v1/traces \
+  --set observability.otlpProtocol=http
+```
+
+```bash
+# MLflow audit-trail runs (the validated deployment used an in-namespace
+# MLflow 2.21.3 server; the kagenti operator's MLflow controller can
+# auto-discover and wire it for enrolled agents)
+helm upgrade multi-agent-quickstart chart/ \
+  --set mlflow.trackingUri=http://maq-mlflow:5000
+```
 
 # OpenShift (add to Helm values)
 helm upgrade multi-agent-quickstart chart/ \
@@ -700,11 +724,11 @@ This quickstart is a learning implementation mapped to the [open blueprint for c
 | **Sandbox runtime** | SecurityContext (runAsNonRoot, drop ALL); validated OpenShift Sandbox Containers with Intel TDX | OpenShift Sandbox Containers (Kata); Intel TDX confidential VMs | **TDX-validated**: agent ran in a `kata-cc` TDX confidential VM, A2A served from inside it, host-side exec blocked by policy |
 | **Harness** | Custom FastAPI loop | OpenClaw / LangGraph / custom | Implemented |
 | **Semantic routing (Tier 2)** | llm-d-sc + LLM fallback | vLLM Semantic Router / llm-d-sc | Implemented |
-| **Inference routing (Tier 3)** | Single model endpoint | llm-d Router / EPP | Not implemented |
+| **Inference routing (Tier 3)** | Configurable: MODEL_ENDPOINT_SIMPLE/COMPLEX route to any OpenAI-compatible endpoint (including an external llm-d Router / EPP); single-model direct path is the validated default | llm-d Router / EPP | Integration point shipped; llm-d deployment is an external platform dependency |
 | **MCP tool calling** | MCP JSON-RPC tools | MCP (Agentic AI Foundation) | Implemented |
-| **Tool governance** | Optional role allow-lists and policy-backed human approval; direct participant MCP remains available for learning | MCP Gateway (Envoy + Kuadrant/Authorino) | Pilot implemented; claims-based gateway deferred |
-| **Workload identity** | Shared bearer token + dedicated service accounts | SPIFFE/SPIRE JWT-SVID with short-lived token exchange | Not implemented |
-| **Inference guardrails** | PII + content + injection screening | TrustyAI Guardrails Orchestrator | Stub |
+| **Tool governance** | Bearer-token auth on MCP tool calls; optional role allow-lists and policy-backed human approval; Kuadrant AuthPolicy manifests shipped (`deploy/kuadrant/`) | MCP Gateway (Envoy + Kuadrant/Authorino) | Auth middleware shipped; pilot approval shipped; claims-based gateway deferred |
+| **Workload identity** | Shared bearer token + dedicated service accounts | SPIFFE/SPIRE JWT-SVID with short-lived token exchange | Shared token (documented as the kagenti-operator AuthBridge upgrade path) |
+| **Inference guardrails** | PII + content + injection screening; pluggable backend (`GUARDRAILS_BACKEND=trustyai`) | TrustyAI Guardrails Orchestrator | Regex stub (default) + TrustyAI API integration path shipped |
 | **Tracing** | OTel spans (TempoStack-validated) + MLflow audit-trail runs (MLflow 2.21.3-validated) | MLflow 3.x tracing UI + MLflow audit trail | OTel + MLflow audit trail implemented and validated; MLflow 3.x tracing UI is the upgrade path |
 | **Agent lifecycle** | Helm chart; example Kagenti manifests | GitOps / lifecycle operator | Helm implemented; operator integration is exploratory |
 | **Model serving** | Ollama for local learning; OpenAI-compatible endpoint on OpenShift | Red Hat AI Inference Server | OpenShift target documented |
@@ -780,11 +804,12 @@ AGENT_CONFIGS = {
 │   └── workflows/
 │       └── ci.yaml           # GitHub Actions CI pipeline (6 stages)
 ├── deploy/
-│   └── kagenti/              # Kagenti AgentRuntime enrollment manifests
-│       ├── research-agent.yaml
-│       ├── analyst-agent.yaml
-│       ├── executor-agent.yaml
-│       └── mcp-server.yaml
+│   ├── kagenti/              # Kagenti AgentRuntime enrollment manifests
+│   │   ├── research-agent.yaml
+│   │   ├── analyst-agent.yaml
+│   │   ├── executor-agent.yaml
+│   │   └── mcp-server.yaml
+│   └── kuadrant/             # Kuadrant MCP tool-governance manifests (AuthPolicy + HTTPRoute)
 ├── chart/                    # Helm chart for OpenShift deployment
 │   ├── Chart.yaml
 │   ├── values.yaml

@@ -37,6 +37,7 @@ MODEL_NAME = os.environ.get("MODEL_NAME", "qwen2.5:1.5b")
 DEMO_MODE = os.environ.get("DEMO_MODE", "").lower() in ("true", "1", "yes")
 MCP_SERVER_URL = os.environ.get("MCP_SERVER_URL", "")
 GUARDRAILS_URL = os.environ.get("GUARDRAILS_URL", "")
+AGENT_AUTH_TOKEN = os.environ.get("AGENT_AUTH_TOKEN", "")
 
 # Public URL advertised in this agent's A2A card. Defaults to localhost for the
 # local track; set to the in-cluster service URL when deployed.
@@ -337,6 +338,9 @@ async def _call_mcp_tools(
 
     results = []
     approved_tools = approved_tools or []
+    mcp_headers = {}
+    if AGENT_AUTH_TOKEN:
+        mcp_headers["Authorization"] = f"Bearer {AGENT_AUTH_TOKEN}"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             for tool_name in tools_to_call:
@@ -356,6 +360,7 @@ async def _call_mcp_tools(
                             "approved": tool_name in approved_tools,
                         },
                     },
+                    headers=mcp_headers,
                 )
                 if resp.status_code == 200:
                     data = resp.json()
