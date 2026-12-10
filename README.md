@@ -186,7 +186,7 @@ Two CPU-deployment pitfalls are handled by the chart's `model.vllm` values and a
 ### Minimum hardware requirements
 
 - **Track 1 (local):** 4 CPU cores (Intel Xeon recommended), 8 GiB memory, 3 GiB storage
-- **Track 2 (OpenShift):** With external MaaS, 6 CPU cores and 12 GiB memory for the application stack. The optional policy-backed reviewer adds no container, pod, or model call. For the validated in-cluster Granite 2B CPU profile, reserve 32 CPU cores and 48 GiB memory for inference in addition to the application stack. For the Intel Gaudi 3 variant, one Gaudi 3 device with 16 CPU cores and 64 GiB memory serves the same profile.
+- **Track 2 (OpenShift):** With external MaaS, 6 CPU cores and 12 GiB memory for the application stack. The optional policy-backed reviewer adds no container, pod, or model call. For the validated in-cluster Granite 2B CPU profile, reserve 32 CPU cores and 48 GiB memory for inference in addition to the application stack. For the Intel AI Accelerator variant, one Intel Accelerator with 16 CPU cores and 64 GiB memory serves the same profile.
 
 ### Minimum software requirements
 
@@ -687,13 +687,13 @@ helm upgrade multi-agent-quickstart chart/ \
 
 > **Model quality and latency:** The bundled sub-2B models demonstrate routing but produce limited-quality responses. Use the smallest model that satisfies the workflow-output rubric. Validate 3B/4B first on CPU; move to 8B only after measuring the target hardware and adjusting token and request timeouts.
 
-### Intel Gaudi 3 variant
+### Intel AI Accelerator variant
 
-The same chart serves the Granite models on Intel Gaudi 3 (HL-325L) accelerators via `chart/values-gaudi.yaml` -- one vLLM runtime with `habana.ai/gaudi: 1`, using Intel's OPEA vLLM Gaudi image (`vault.habana.ai` is not reachable from all lab networks; the Docker Hub OPEA image works). Prerequisites: the Habana AI operator with a healthy driver -- the node must carry the `habana.ai/driver.version` label, otherwise the device plugin stays unscheduled and `habana.ai/gaudi` reports 0 allocatable -- and KServe for the InferenceService wiring.
+The same chart serves the Granite models on Intel AI Accelerators (HL-325L) via `chart/values-gaudi.yaml` -- one vLLM runtime with `habana.ai/gaudi: 1`, using Intel's OPEA vLLM Accelerator image (`vault.habana.ai` is not reachable from all lab networks; the Docker Hub OPEA image works). Prerequisites: the Habana AI operator with a healthy driver -- the node must carry the `habana.ai/driver.version` label, otherwise the device plugin stays unscheduled and `habana.ai/gaudi` reports 0 allocatable -- and KServe for the InferenceService wiring.
 
-Measured on the validated cluster, granite-3.3-2b, one Gaudi 3 vs the 32-core Xeon AMX profile:
+Measured on the validated cluster, granite-3.3-2b, one Intel Accelerator vs the 32-core Xeon AMX profile:
 
-| Phase | Xeon 6767P (32 cores, AMX) | Gaudi 3 (1 device) |
+| Phase | Xeon 6767P (32 cores, AMX) | Intel AI Accelerator (1 device) |
 | --- | --- | --- |
 | Decode | 28.5 tok/s | **70.7 tok/s** (2.5x) |
 | Prefill | 5,594 tok/s | **21,123 tok/s** (3.8x) |
@@ -857,7 +857,7 @@ AGENT_CONFIGS = {
 ## Tags
 
 - **Title:** Build multi-agent AI systems with open protocols
-- **Description:** Deploy cooperating AI agents with A2A, semantic routing, MCP tools, MLflow audit trail, and auth on Red Hat OpenShift AI. Validated on Intel Xeon with AMX and TDX, and on Intel Gaudi 3 accelerators.
+- **Description:** Deploy cooperating AI agents with A2A, semantic routing, MCP tools, MLflow audit trail, and auth on Red Hat OpenShift AI. Validated on Intel Xeon with AMX and TDX, and on Intel AI Accelerators.
 - **Industry:** Media and IT services
 - **Product:** Red Hat OpenShift AI
 - **Use case:** AI inference

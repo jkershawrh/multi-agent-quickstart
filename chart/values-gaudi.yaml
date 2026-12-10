@@ -1,6 +1,6 @@
-# Intel Gaudi 3 profile for the multi-agent quickstart.
+# Intel AI Accelerator profile (values-gaudi.yaml retains the technical habana/gaudi naming) for the multi-agent quickstart.
 #
-# Serves the same Granite model family on Intel Gaudi 3 (HL-325L)
+# Serves the same Granite model family on Intel AI Accelerators (HL-325L)
 # accelerators instead of Xeon CPU. Use on a cluster with:
 #   - The Habana AI operator installed and a healthy driver (the node
 #     must carry the habana.ai/driver.version label; without it the
@@ -18,7 +18,7 @@
 #     --set mcpServer.image="$APP_IMAGE" \
 #     --set guardrails.image="$APP_IMAGE"
 #
-# Measured on a single Gaudi 3 (validated cluster, granite-3.3-2b):
+# Measured on a single Intel Accelerator (validated cluster, granite-3.3-2b):
 #   decode 70.7 tok/s and prefill 21,123 tok/s, vs 28.5 tok/s and
 #   5,594 tok/s on the 32-core Xeon AMX profile.
 model:
