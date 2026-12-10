@@ -33,6 +33,21 @@ spec:
           env:
             - name: MCP_PORT
               value: {{ .Values.mcpServer.port | quote }}
+            {{- if .Values.auth.enabled }}
+            - name: AGENT_AUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.auth.tokenSecretName }}
+                  key: token
+            {{- end }}
+            {{- if and .Values.guardrails.backend (ne .Values.guardrails.backend "regex") }}
+            - name: GUARDRAILS_BACKEND
+              value: {{ .Values.guardrails.backend | quote }}
+            {{- if .Values.guardrails.trustyaiUrl }}
+            - name: GUARDRAILS_TRUSTYAI_URL
+              value: {{ .Values.guardrails.trustyaiUrl | quote }}
+            {{- end }}
+            {{- end }}
           resources:
             {{- toYaml .Values.mcpServer.resources | nindent 12 }}
           livenessProbe:

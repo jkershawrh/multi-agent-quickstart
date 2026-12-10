@@ -1,0 +1,60 @@
+# Kuadrant MCP Gateway: claims-based tool authorization.
+#
+# The blueprint's "Tool governance" row calls for an MCP Gateway
+# (Envoy + Kuadrant/Authorino) in front of the MCP tool server for
+# claims-based tool authorization -- not direct, unauthenticated calls.
+#
+# Apply on a cluster with Kuadrant (Authorino + Gateway API) installed:
+#   oc apply -n multi-agent-quickstart -f deploy/kuadrant/mcp-gateway.yaml
+#
+# This manifest uses the `data-science-gateway-class` GatewayClass
+# (present on OpenShift AI clusters) or any GatewayClass that routes
+# to an Envoy/Kuadrant-compatible controller.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: mcp-gateway
+  namespace: multi-agent-quickstart
+spec:
+  parentRefs:
+    - name: data-science-gateway
+      namespace: multi-agent-quickstart
+      kind: Gateway
+  hostnames:
+    - mcp-tools.multi-agent-quickstart.apps.cluster.local
+  rules:
+    - backendRefs:
+        - name: multi-agent-quickstart-mcp-server
+          port: 8004
+---
+apiVersion: kuadrant.io/v1
+kind: AuthPolicy
+metadata:
+  name: mcp-tool-auth
+  namespace: multi-agent-quickstart
+spec:
+  targetRef:
+    group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: mcp-gateway
+  rules:
+    authentication:
+      - name: mcp-tool-bearer
+        apiKey:
+          selector:
+            matchLabels:
+              app: multi-agent-quickstart
+          allOf:
+            - selector:
+                matchLabels:
+                  component: mcp-tools
+    authorization:
+      - name: mcp-tool-actions
+        opa:
+          rego: |
+            package kuadrant.auth
+            default allow = false
+            allow if {
+              input.auth.identity.metadata.labels.component == "mcp-tools"
+            }

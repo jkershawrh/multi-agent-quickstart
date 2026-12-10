@@ -165,8 +165,13 @@ mcpServer:
 
 # Demonstration guardrails. This regex service is educational, not a
 # replacement for TrustyAI Guardrails Orchestrator or another policy service.
+# When guardrails.backend is "trustyai", agents call the TrustyAI API
+# (guardrails.trustyaiUrl) for ML-based content screening; falls back
+# to the regex stub if TrustyAI is unreachable.
 guardrails:
   enabled: true
+  backend: "regex"
+  trustyaiUrl: ""
   image: ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest
   port: 8005
   resources:
