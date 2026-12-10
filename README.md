@@ -4,27 +4,6 @@
 
 Deploy cooperating AI agents with semantic routing, MCP tool calling, and inter-agent auth on Red Hat OpenShift AI.
 
-## Watch the quickstart
-
-[![Watch the two-minute Red Hat × Intel Multi-Agent Quickstart video](docs/media/multi-agent-quickstart-poster.png)](docs/media/multi-agent-quickstart.mp4)
-
-[Watch the video (MP4)](docs/media/multi-agent-quickstart.mp4) · [English captions (WebVTT)](docs/media/multi-agent-quickstart.vtt)
-
-## Governed incident-response pilot
-
-The Launchpad workshop keeps the certified three-agent baseline and adds an
-optional, versioned workflow policy. When
-`WORKFLOW_POLICY_PATH` points to
-`examples/incident-response/workflow-policy.yaml`, research and analyst retain
-read-only MCP access while the executor is limited to `create_task`. A matching
-incident request pauses before remediation, the participant approves or denies
-it in the Governance UI, and the orchestrator exports a sanitized proof ZIP.
-
-Removing the policy file restores the backward-compatible baseline. The pilot
-uses an in-process reviewer policy, not a fourth A2A agent, so it adds no model,
-container, or pod per seat. Approval state is intentionally ephemeral: a pod
-restart cancels pending work instead of inferring consent.
-
 ## Table of Contents
 
 - [Detailed description](#detailed-description)
