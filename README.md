@@ -858,8 +858,8 @@ AGENT_CONFIGS = {
 
 - **Title:** Build multi-agent AI systems with open protocols
 - **Description:** Deploy cooperating AI agents with A2A, semantic routing, MCP tools, MLflow audit trail, and auth on Red Hat OpenShift AI. Validated on Intel Xeon with AMX and TDX, and on Intel Gaudi 3 accelerators.
-- **Industry:** Banking and securities
+- **Industry:** Media and IT services
 - **Product:** Red Hat OpenShift AI
-- **Use case:** Productivity
+- **Use case:** AI inference
 - **Partner:** Intel
 - **Contributor org:** Red Hat
