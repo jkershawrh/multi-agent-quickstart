@@ -8,6 +8,26 @@
 #   - Cost claims use "contributes to" / "estimate" language, never "guaranteed"
 
 claims:
+  - id: policy-backed-approval
+    value: "Optional policy pauses create_task for human approval without adding a reviewer container"
+    file: src/orchestrator.py
+    line: 0
+    source: "Versioned workflow policy and unit/contract behavior tests"
+    source_url: ""
+    verified: true
+    verified_date: "2026-09-09"
+    notes: "Locally verified. Arena scale verification remains required before the 25-seat release claim is promoted."
+
+  - id: governance-scale
+    value: "Policy-backed approval completes across 25 concurrent Launchpad seats"
+    file: certification/catalog/multi-agent-quickstart.yaml
+    line: 0
+    source: "Launchpad 25-seat certification evidence"
+    source_url: ""
+    verified: false
+    verified_date: ""
+    notes: "Must remain unverified until three consecutive 25-seat Arena runs and zero-residue reclaim pass."
+
   - id: a2a-protocol
     value: "Agent-to-Agent protocol for discovery and delegation"
     file: src/orchestrator.py

@@ -285,6 +285,14 @@ async def mcp_endpoint(request: McpRequest):
         params = request.params or {}
         tool_name = params.get("name", "")
         arguments = params.get("arguments", {})
+        caller = params.get("caller", "participant")
+        allowed_tools = params.get("allowed_tools")
+
+        if allowed_tools is not None and tool_name not in allowed_tools:
+            return JSONResponse(content={
+                "jsonrpc": "2.0", "id": request.id,
+                "error": {"code": -32003, "message": "policy_denied", "data": {"caller": caller, "tool": tool_name}},
+            })
 
         handler = TOOL_HANDLERS.get(tool_name)
         if not handler:

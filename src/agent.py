@@ -8,9 +8,12 @@ Each agent instance is configured via environment variables:
 Demo mode: all agents return simulated responses without LLM backends.
 """
 
+from __future__ import annotations
+
 import logging
 import os
 import random
+import re
 import time
 import uuid
 
@@ -313,7 +316,10 @@ TOOL_KEYWORDS = {
 }
 
 
-async def _call_mcp_tools(text: str) -> str:
+async def _call_mcp_tools(
+    text: str, allowed_tools: list[str] | None = None,
+    approved_tools: list[str] | None = None,
+) -> str:
     """Call relevant MCP tools based on query content and return results."""
     if not MCP_SERVER_URL:
         return ""
@@ -323,17 +329,24 @@ async def _call_mcp_tools(text: str) -> str:
     for tool_name, keywords in TOOL_KEYWORDS.items():
         if any(kw in text_lower for kw in keywords):
             tools_to_call.append(tool_name)
+    if re.search(r"\bcreate\s+(?:an?\s+)?(?:[a-z-]+\s+){0,3}task\b", text_lower):
+        tools_to_call.append("create_task")
+    tools_to_call = list(dict.fromkeys(tools_to_call))
 
     if not tools_to_call:
         return ""
 
     results = []
+    approved_tools = approved_tools or []
     mcp_headers = {}
     if AGENT_AUTH_TOKEN:
         mcp_headers["Authorization"] = f"Bearer {AGENT_AUTH_TOKEN}"
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             for tool_name in tools_to_call:
+                if allowed_tools is not None and tool_name not in allowed_tools:
+                    results.append(f"[{tool_name}]: policy_denied for agent {AGENT_NAME}")
+                    continue
                 arguments = _build_tool_arguments(tool_name, text)
                 resp = await client.post(
                     f"{MCP_SERVER_URL}/mcp",
@@ -341,7 +354,11 @@ async def _call_mcp_tools(text: str) -> str:
                         "jsonrpc": "2.0",
                         "id": str(uuid.uuid4()),
                         "method": "tools/call",
-                        "params": {"name": tool_name, "arguments": arguments},
+                        "params": {
+                            "name": tool_name, "arguments": arguments,
+                            "caller": AGENT_NAME, "allowed_tools": allowed_tools,
+                            "approved": tool_name in approved_tools,
+                        },
                     },
                     headers=mcp_headers,
                 )
@@ -419,6 +436,7 @@ async def a2a_endpoint(request: models.JsonRpcRequest):
         task_id = params.get("id", str(uuid.uuid4()))
         model_override = params.get("model_override", "")
         endpoint_override = params.get("endpoint_override", "")
+        governance = params.get("governance") or {}
         message = params.get("message", {})
         parts = message.get("parts", [])
         text = parts[0].get("text", "") if parts else ""
@@ -434,7 +452,9 @@ async def a2a_endpoint(request: models.JsonRpcRequest):
                 "Please rephrase your query."
             )
         else:
-            tool_context = await _call_mcp_tools(text)
+            tool_context = await _call_mcp_tools(
+                text, governance.get("allowed_tools"), governance.get("approved_tools")
+            )
             enriched_text = f"{text}\n\nTool results:\n{tool_context}" if tool_context else text
 
             if (endpoint_override or MODEL_ENDPOINT) and not DEMO_MODE:
