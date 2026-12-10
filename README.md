@@ -75,6 +75,7 @@ By the end of this quickstart, you will have:
 - Semantic routing that classifies query complexity and selects both the right workflow depth and model tier
 - An MCP tool server with 3 working tools that agents call during task processing
 - A guardrails service that screens agent inputs and outputs for PII and harmful content
+- OpenTelemetry tracing (validatable against TempoStack) plus MLflow audit-trail runs (what did the agent decide, with per-step latencies)
 - OpenTelemetry tracing across the workflow for observability
 - Bearer token authentication between the orchestrator and agents
 - A Gradio UI for interactive exploration (requires Python 3.10+)
@@ -396,7 +397,7 @@ Stop the stack with `Ctrl+C`.
 - Red Hat OpenShift 4.22 and Red Hat OpenShift AI 3.latest
 - Helm 3.12+
 - `oc` CLI 4.14+ logged into your cluster
-- A published application image accessible to the cluster. The example `quay.io/rh-ai-quickstart/...:latest` value is a placeholder until the project image is published; override all component image values when testing a fork.
+- A published application image accessible to the cluster. The chart defaults reference `ghcr.io/rh-ai-quickstart/multi-agent-quickstart:latest` (pushed but pending org-visibility for anonymous pulls -- use a pull secret or build from `src/Containerfile`); override all component image values when testing a fork.
 - Completed Track 1 (recommended, to understand the patterns)
 
 ### Step 1: Choose your model serving backend
@@ -554,13 +555,28 @@ oc apply -f deploy/kagenti/executor-agent.yaml
 
 > **Validated (OpenShift 4.22, agents-operator lineage):** with the Kagenti operator installed, `oc apply` of these manifests enrolled all four workloads (`AgentRuntime` Ready=True), the operator applied the `kagenti.io/type` labels (which a `ValidatingAdmissionPolicy` prevents setting by hand), the `protocol.kagenti.io/a2a` labels triggered automatic card discovery, and A2A `tasks/send` round-tripped through an enrolled agent with MCP enrichment via the enrolled tool workload. Note that the standalone `AgentCard` CR is deprecated in current operators -- `AgentRuntime.status.card` is the supported discovery surface, and both work with these manifests. Agent cards must use the object form of `provider` (`{"organization": ..., "url": ...}`); a plain string fails card parsing in the operator.
 
-### Step 2: Enable OpenTelemetry tracing
+### Step 2: Enable tracing and the MLflow audit trail
 
-The orchestrator instruments every workflow with OpenTelemetry spans. By default, traces go to the console log. To send them to Jaeger or Tempo:
+The orchestrator instruments every workflow two ways: **OpenTelemetry spans** (operational observability -- latency, bottlenecks, the span tree) and **MLflow runs** (the AI-specific audit trail -- what the agent decided, which model, per-step latency). By default, spans go to the console log and MLflow runs are disabled. To enable both:
 
 ```bash
+# OTel spans to a TempoStack or collector (the validated profile)
 # Local
 OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317 ./demo.sh
+
+# OpenShift (add to Helm values)
+helm upgrade multi-agent-quickstart chart/ \
+  --set observability.otlpEndpoint=http://tempo-distributor:4318/v1/traces \
+  --set observability.otlpProtocol=http
+```
+
+```bash
+# MLflow audit-trail runs (the validated deployment used an in-namespace
+# MLflow 2.21.3 server; the kagenti operator's MLflow controller can
+# auto-discover and wire it for enrolled agents)
+helm upgrade multi-agent-quickstart chart/ \
+  --set mlflow.trackingUri=http://maq-mlflow:5000
+```
 
 # OpenShift (add to Helm values)
 helm upgrade multi-agent-quickstart chart/ \
